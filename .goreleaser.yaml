@@ -125,7 +125,8 @@ changelog:
   use: github-native
 
 release:
-  # Tags such as v0.1.0-rc.1 publish as a pre-release.
+  # A tag with a suffix would publish as a pre-release. Releases use plain
+  # versions, so only the old v0.1.0-rc.1 is one.
   prerelease: auto
   # GitHub's "latest release" is the stable channel.
   make_latest: '{{ if eq .Tag (envOrDefault "STABLE" "") }}true{{ else }}false{{ end }}'

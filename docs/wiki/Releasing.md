@@ -51,8 +51,10 @@ The `release branches` ruleset requires a pull request and passing checks on eve
 On the Actions tab, open **Tag a release** and click **Run workflow** from `main`:
 
 - Leave **version** empty to run today's schedule now. On a Monday it includes the minor release.
-- Enter a **version**, such as `v0.3.0` or `v0.3.0-rc.1`, to tag the head of `main`. A version with a suffix makes a pre-release, which is on no channel.
-- Enter a **version** and a **commit** to tag a commit on `main` or a `release/*` branch. The commit can be a version tag, such as `v0.3.0-rc.1` to promote a release candidate you tested, or a full 40-character SHA.
+- Enter a **version**, such as `v0.3.0`, to tag the head of `main`.
+- Enter a **version** and a **commit**, a full 40-character SHA, to tag a commit on `main` or a `release/*` branch.
+
+There are no release candidates. To try changes before a release, use the beta channel or a nightly build.
 
 A new minor version tagged by hand also gets its release branch. You can also push a tag from a terminal, which starts the Release workflow the same way:
 
@@ -112,7 +114,7 @@ After you publish, check the signatures and attestations the way users do, as in
 
 ## Homebrew
 
-Each full release updates the cask for its channel in [Tessaly-dev/homebrew-tap](https://github.com/Tessaly-dev/homebrew-tap): `tess` for stable and `tess@beta` for beta. They conflict, so a user has one at a time. The workflow writes to the tap with `HOMEBREW_TAP_TOKEN`, a fine-grained token that can only write the tap's contents, stored in the `release` environment. Without that secret, and for pre-releases, the tap is left alone. The tap points at the release files, so publish the draft soon after the workflow ends, or `brew install` gets a 404 until you do.
+Each full release updates the cask for its channel in [Tessaly-dev/homebrew-tap](https://github.com/Tessaly-dev/homebrew-tap): `tess` for stable and `tess@beta` for beta. They conflict, so a user has one at a time. The workflow writes to the tap with `HOMEBREW_TAP_TOKEN`, a fine-grained token that can only write the tap's contents, stored in the `release` environment. Without that secret the tap is left alone. The tap points at the release files, so publish the draft soon after the workflow ends, or `brew install` gets a 404 until you do.
 
 The macOS binaries are not notarized by Apple, so the cask clears the quarantine flag after Homebrew has checked the archive's SHA-256.
 
