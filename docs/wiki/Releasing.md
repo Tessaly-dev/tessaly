@@ -2,7 +2,7 @@
 
 How maintainers cut a release. For how users install and verify Tessaly, see [Install](https://tessaly.dev/docs/install/) and [Verify downloads](https://tessaly.dev/docs/verify-downloads/) in the user docs.
 
-Pushing a version tag starts the release workflow. Tags come from a schedule, described below. It builds `tess` for Linux and macOS on amd64 and arm64, signs the files and uploads a draft GitHub release. A maintainer checks the draft and publishes it.
+Pushing a version tag starts the release workflow. Tags come from a schedule, described below. Nightly builds of `main` are separate, see [Nightly builds](#nightly-builds). It builds `tess` for Linux and macOS on amd64 and arm64, signs the files and uploads a draft GitHub release. A maintainer checks the draft and publishes it.
 
 ## What a release holds
 
@@ -83,6 +83,16 @@ Each release moves its channel's pointers:
 | Homebrew | `brew install tessaly-dev/tap/tess` | `brew install tessaly-dev/tap/tess@beta` |
 | Docker | `ghcr.io/tessaly-dev/tessaly:stable` and `:latest` | `ghcr.io/tessaly-dev/tessaly:beta` |
 | GitHub | the "latest" release | |
+
+## Nightly builds
+
+Every night at 02:00 UTC, if `main` has new commits, the **Nightly** workflow builds `main` with GoReleaser's snapshot mode. Versions look like `0.0.0-nightly.20261128.abc1234`, so a nightly never looks like a release. It:
+
+- replaces the files of the one rolling `nightly` pre-release, and moves the `nightly` tag to the commit it built,
+- pushes `ghcr.io/tessaly-dev/tessaly:nightly`,
+- signs `checksums.txt` and the image with cosign and attests them, like a release.
+
+Nightlies skip the approval in the `release` environment and never touch the Homebrew tap or the stable and beta channels. They are signed by `nightly.yml@refs/heads/main`, so the install script accepts that signature only when you ask for `TESS_CHANNEL=nightly`. Run **Nightly** from the Actions tab to build one now.
 
 Every image also has its version tag, such as `:v0.2.1`. When a new minor ships, the Release workflow moves the stable cask, the `stable` and `latest` image tags and GitHub's latest release to the newest release of the previous line. Channels come from tag names only: `tools/releaseplan -channels` prints them, and the install script and the in-app update check use the same rule.
 

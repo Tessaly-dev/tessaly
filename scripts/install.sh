@@ -10,8 +10,9 @@
 # installed, and puts tess in ~/.local/bin. It never uses sudo.
 #
 # Settings, all optional:
-#   TESS_CHANNEL      stable (default) or beta. beta is the newest minor
-#                     line, stable the one before it.
+#   TESS_CHANNEL      stable (default), beta or nightly. beta is the newest
+#                     minor line, stable the one before it. nightly is last
+#                     night's build of main, which may be broken.
 #   TESS_VERSION      version to install, such as v0.1.0 (overrides TESS_CHANNEL)
 #   TESS_INSTALL_DIR  folder for the binary (default: ~/.local/bin)
 #   TESS_REQUIRE_SIGNATURE=1  stop if cosign is missing
@@ -21,6 +22,9 @@ set -eu
 
 REPO="Tessaly-dev/tessaly"
 IDENTITY="^https://github.com/${REPO}/\.github/workflows/release\.yml@refs/tags/v"
+# Nightly builds are signed by the nightly workflow on main, and only a
+# nightly install accepts that signature.
+NIGHTLY_IDENTITY="^https://github.com/${REPO}/\.github/workflows/nightly\.yml@refs/heads/main\$"
 ISSUER="https://token.actions.githubusercontent.com"
 
 say() { printf 'tess install: %s\n' "$*" >&2; }
@@ -51,6 +55,10 @@ detect_arch() {
 # version. stable is the newest version of the minor line before it, or the
 # newest version when there is only one line. Pre-releases are skipped.
 channel_version() {
+	if [ "$1" = nightly ]; then
+		echo nightly
+		return
+	fi
 	feed=$(curl -fsSL --proto '=https,file' --proto-redir '=https' \
 		"${TESS_RELEASES_FEED:-https://github.com/${REPO}/releases.atom}") ||
 		fail "could not read the list of releases"
@@ -66,7 +74,7 @@ channel_version() {
 		stable=$(printf '%s\n' "$versions" | awk -F. -v line="${beta%.*}" '$1 "." $2 != line { s = $0 } END { print s }')
 		echo "v${stable:-$beta}"
 		;;
-	*) fail "TESS_CHANNEL must be stable or beta, got '$1'" ;;
+	*) fail "TESS_CHANNEL must be stable, beta or nightly, got '$1'" ;;
 	esac
 }
 
@@ -94,7 +102,7 @@ verify_signature() {
 	fi
 	cosign verify-blob \
 		--bundle "$1/checksums.txt.sigstore.json" \
-		--certificate-identity-regexp "$IDENTITY" \
+		--certificate-identity-regexp "$2" \
 		--certificate-oidc-issuer "$ISSUER" \
 		"$1/checksums.txt" >/dev/null 2>&1 || fail "the signature on checksums.txt is not valid"
 	say "signature checked with cosign"
@@ -109,22 +117,38 @@ main() {
 	arch=$(detect_arch)
 	version=${TESS_VERSION:-}
 	[ -n "$version" ] || version=$(channel_version "${TESS_CHANNEL:-stable}")
-	valid_version "$version" || fail "TESS_VERSION must look like v0.1.0, got '$version'"
+	identity=$IDENTITY
+	if [ "$version" = nightly ]; then
+		identity=$NIGHTLY_IDENTITY
+		say "nightly builds are not reviewed as releases and may be broken"
+	else
+		valid_version "$version" || fail "TESS_VERSION must look like v0.1.0, got '$version'"
+	fi
 	base=${TESS_DOWNLOAD_URL:-https://github.com/${REPO}/releases/download/${version}}
 	dir=${TESS_INSTALL_DIR:-$HOME/.local/bin}
-	archive="tess_${version#v}_${os}_${arch}.tar.gz"
 
 	tmp=$(mktemp -d)
 	trap 'rm -rf "$tmp"' EXIT INT TERM
 
-	say "downloading tess ${version} for ${os}/${arch}"
-	for f in "$archive" checksums.txt checksums.txt.sigstore.json; do
+	get() {
 		# Redirects stay on HTTPS, so nobody on the path can swap the files.
-		curl -fsSL --proto '=https,file' --proto-redir '=https' -o "$tmp/$f" "$base/$f" ||
-			fail "could not download $base/$f"
-	done
+		curl -fsSL --proto '=https,file' --proto-redir '=https' -o "$tmp/$1" "$base/$1" ||
+			fail "could not download $base/$1"
+	}
+	get checksums.txt
+	get checksums.txt.sigstore.json
+	verify_signature "$tmp" "$identity"
 
-	verify_signature "$tmp"
+	if [ "$version" = nightly ]; then
+		# The nightly's version is in its file names, so read it from the
+		# signed checksums.
+		archive=$(awk -v s="_${os}_${arch}.tar.gz" 'substr($2, length($2) - length(s) + 1) == s && $2 ~ /^tess_0\.0\.0-nightly\.[0-9a-z.]+_/ { print $2 }' "$tmp/checksums.txt")
+		[ -n "$archive" ] || fail "no nightly archive for ${os}/${arch}"
+	else
+		archive="tess_${version#v}_${os}_${arch}.tar.gz"
+	fi
+	say "downloading tess ${version} for ${os}/${arch}"
+	get "$archive"
 
 	want=$(awk -v f="$archive" '$2 == f { print $1 }' "$tmp/checksums.txt")
 	[ -n "$want" ] || fail "$archive is not in checksums.txt"

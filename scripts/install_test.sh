@@ -58,7 +58,7 @@ feed v9.10.1 v9.10.0 v9.9.9 v9.9.8 v9.8.1
 expect_ok "stable installs the line before beta" env TESS_VERSION= TESS_RELEASES_FEED="file://$work/feed"
 feed v9.9.9 v9.9.1
 expect_ok "stable with one line installs its newest" env TESS_VERSION= TESS_RELEASES_FEED="file://$work/feed"
-expect_fail "rejects an unknown channel" "must be stable or beta" env TESS_VERSION= TESS_CHANNEL=nightly TESS_RELEASES_FEED="file://$work/feed"
+expect_fail "rejects an unknown channel" "must be stable, beta or nightly" env TESS_VERSION= TESS_CHANNEL=weekly TESS_RELEASES_FEED="file://$work/feed"
 expect_fail "rejects a bad signature" "signature on checksums.txt is not valid" env COSIGN_FAIL=1
 expect_fail "rejects a malformed version" "must look like v0.1.0" env TESS_VERSION='v1;rm -rf /'
 
@@ -68,5 +68,16 @@ expect_fail "rejects a wrong SHA-256" "does not match" env
 : >"$work/release/checksums.txt"
 expect_fail "rejects an archive missing from checksums" "is not in checksums.txt" env
 cp "$work/good" "$work/release/checksums.txt"
+
+# A nightly: the archive name holds the version, found in checksums.txt.
+mkdir -p "$work/nightly"
+nightly="tess_0.0.0-nightly.20261128.abc1234_${os}_${arch}.tar.gz"
+cp "$work/release/$archive" "$work/nightly/$nightly"
+cp "$work/release/checksums.txt.sigstore.json" "$work/nightly/"
+(cd "$work/nightly" && { sha256sum "$nightly" 2>/dev/null || shasum -a 256 "$nightly"; } >checksums.txt)
+expect_ok "nightly installs last night's build" env TESS_VERSION= TESS_CHANNEL=nightly TESS_DOWNLOAD_URL="file://$work/nightly"
+if grep -q "may be broken" "$work/out"; then pass "nightly warns it may be broken"; else bad "nightly warns it may be broken"; fi
+: >"$work/nightly/checksums.txt"
+expect_fail "nightly needs an archive in checksums" "no nightly archive" env TESS_VERSION= TESS_CHANNEL=nightly TESS_DOWNLOAD_URL="file://$work/nightly"
 
 exit "$failed"

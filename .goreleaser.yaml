@@ -114,6 +114,11 @@ homebrew_casks:
     skip_upload: '{{ if and (envOrDefault "HOMEBREW_TAP_TOKEN" "") (eq .Tag (envOrDefault "BETA" "")) }}auto{{ else }}true{{ end }}'
     <<: *cask
 
+# Snapshot builds, used by "make snapshot", CI and the nightly build, get a
+# version that is clearly not a release: 0.0.0-nightly.<date>.<commit>.
+snapshot:
+  version_template: '0.0.0-nightly.{{ .Now.Format "20060102" }}.{{ .ShortCommit }}'
+
 # GitHub's own release notes: one line per merged pull request, with its
 # title and the author's GitHub handle, never a commit email.
 changelog:
