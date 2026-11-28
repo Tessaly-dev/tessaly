@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-LDFLAGS := -s -w -X github.com/tessaly-dev/tessaly/internal/version.Version=$(VERSION)
+LDFLAGS  = -s -w -X github.com/tessaly-dev/tessaly/internal/version.Version=$(VERSION)
 BIN     := bin/tess
 
 .PHONY: setup ui build dev test test-go test-ui e2e lint check snapshot clean
@@ -29,6 +29,9 @@ test-ui:
 test-install:
 	sh scripts/install_test.sh
 
+# The update check test needs a release version, and checks only run in
+# builds that have one.
+e2e: VERSION = v0.0.0-e2e
 e2e: build ## Run the browser end-to-end tests against bin/tess
 	cd web && pnpm run e2e
 

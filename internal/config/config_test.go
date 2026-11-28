@@ -62,6 +62,8 @@ func TestLoadRejects(t *testing.T) {
 		{"writable by group", "", 0o620, "other users can change it"},
 		{"bad toml", "agents = [", 0o600, "read"},
 		{"unknown key", "[agents.x]\ncommand = [\"x\"]\nshell = true\n", 0o600, "unknown setting"},
+		{"bad update channel", "[updates]\nchannel = \"nightly\"\n", 0o600, "updates.channel"},
+		{"string update check", "[updates]\ncheck = \"no\"\n", 0o600, "read"},
 		{"bad agent name", "[agents.\"My Agent\"]\ncommand = [\"x\"]\n", 0o600, "agent name"},
 		{"empty command", "[agents.x]\ncommand = []\n", 0o600, "needs a command"},
 		{"blank program", "[agents.x]\ncommand = [\"\"]\n", 0o600, "needs a command"},
@@ -104,5 +106,26 @@ func TestPublicURL(t *testing.T) {
 	}
 	if u, err := ParsePublicURL("http://tess.tailnet:7777"); err != nil || u.Host != "tess.tailnet:7777" {
 		t.Errorf("ParsePublicURL with a port = %v, %v", u, err)
+	}
+}
+
+func TestLoadUpdates(t *testing.T) {
+	cfg, err := Load(writeConfig(t, "", 0o600))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Updates.Off() || cfg.Updates.Channel != "" {
+		t.Errorf("default updates = %+v, want on and no channel", cfg.Updates)
+	}
+	cfg, err = Load(writeConfig(t, "[updates]\ncheck = false\nchannel = \"beta\"\n", 0o600))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Updates.Off() || cfg.Updates.Channel != "beta" {
+		t.Errorf("updates = %+v, want off on beta", cfg.Updates)
+	}
+	cfg, err = Load(writeConfig(t, "[updates]\ncheck = true\n", 0o600))
+	if err != nil || cfg.Updates.Off() {
+		t.Errorf("check = true gives %+v, %v; want on", cfg.Updates, err)
 	}
 }

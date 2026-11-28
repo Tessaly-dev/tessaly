@@ -222,3 +222,23 @@ func TestWebAuthnUserIDIsStable(t *testing.T) {
 		t.Errorf("second call = %x, %v, want %x", second, err, first)
 	}
 }
+
+func TestUpdateCheckDefaultsOnAndPersists(t *testing.T) {
+	s, _ := openTest(t)
+	ctx := context.Background()
+	if on, err := s.UpdateCheck(ctx); err != nil || !on {
+		t.Fatalf("UpdateCheck() = %v, %v; want on by default", on, err)
+	}
+	if err := s.SetUpdateCheck(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	if on, err := s.UpdateCheck(ctx); err != nil || on {
+		t.Fatalf("UpdateCheck() after off = %v, %v; want off", on, err)
+	}
+	if err := s.SetUpdateCheck(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	if on, err := s.UpdateCheck(ctx); err != nil || !on {
+		t.Fatalf("UpdateCheck() after on = %v, %v; want on", on, err)
+	}
+}

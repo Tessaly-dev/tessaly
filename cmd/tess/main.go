@@ -24,6 +24,7 @@ import (
 	"github.com/tessaly-dev/tessaly/internal/forge"
 	"github.com/tessaly-dev/tessaly/internal/server"
 	"github.com/tessaly-dev/tessaly/internal/store"
+	"github.com/tessaly-dev/tessaly/internal/updates"
 	"github.com/tessaly-dev/tessaly/internal/version"
 	"github.com/tessaly-dev/tessaly/internal/workspace"
 	"github.com/tessaly-dev/tessaly/web"
@@ -206,6 +207,20 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	watcher := checks.New(db, github, checks.DefaultEvery)
 	go watcher.Run(ctx)
 
+	updateURL, err := updates.URLFromEnv()
+	if err != nil {
+		fmt.Fprintf(stderr, "tess serve: %v\n", err)
+		return 1
+	}
+	newer := updates.New(updates.Options{
+		Current:  version.Version,
+		Channel:  settings.Updates.Channel,
+		Off:      settings.Updates.Off(),
+		URL:      updateURL,
+		Settings: db,
+	})
+	go newer.Run(ctx)
+
 	cfg := server.Config{
 		Port:       *port,
 		PublicURL:  public,
@@ -216,6 +231,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		Agents:     settings.Agents,
 		Forge:      github,
 		Checks:     watcher,
+		Updates:    newer,
 	}
 	// Agents must not outlive the daemon. Stop them once serving ends,
 	// whether by Ctrl-C or an error.

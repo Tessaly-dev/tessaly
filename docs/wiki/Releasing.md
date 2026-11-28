@@ -35,7 +35,7 @@ There is no native Windows build. Windows users run the Linux build in WSL2.
    A version with a suffix, such as `v0.1.0-rc.1`, makes a pre-release.
 3. Approve the Release run when it waits on the `release` environment, then wait for it to finish. It stops if the tagged commit is not on `main` or a `release/*` branch.
 4. Open the draft on the releases page, read the notes, then publish it.
-5. Add the release to the site's changelog in `src/data/changelog.ts` in [Tessaly-dev/tessaly.dev](https://github.com/Tessaly-dev/tessaly.dev): new features with a link to their docs page, and fixes, in plain words. Leave out CI, build and test changes, which the GitHub notes already list.
+5. Add the release to the site's changelog in `src/data/changelog.ts` in [Tessaly-dev/tessaly.dev](https://github.com/Tessaly-dev/tessaly.dev): new features with a link to their docs page, and fixes, in plain words. Leave out CI, build and test changes, which the GitHub notes already list. The new version notice in Tessaly links to `tessaly.dev/changelog/#<tag>`, so add the entry when the release goes out. Which tag a channel offers comes from tag names alone, as [Updates](Updates) explains.
 
 ## Test with a release candidate, then promote it
 

@@ -21,6 +21,7 @@ import (
 	"github.com/tessaly-dev/tessaly/internal/checks"
 	"github.com/tessaly-dev/tessaly/internal/config"
 	"github.com/tessaly-dev/tessaly/internal/store"
+	"github.com/tessaly-dev/tessaly/internal/updates"
 	"github.com/tessaly-dev/tessaly/internal/version"
 	"github.com/tessaly-dev/tessaly/internal/workspace"
 )
@@ -57,6 +58,7 @@ func testConfig(t *testing.T, port int, ui fstest.MapFS) Config {
 		Store:      db,
 		Workspaces: workspace.NewManager(db, t.TempDir()),
 		Checks:     checks.New(db, fakeForge{}, time.Hour),
+		Updates:    updates.New(updates.Options{Current: "v0.1.0", URL: "http://127.0.0.1:1/none", Settings: db}),
 		Agents: map[string]config.Agent{
 			"echo":  {Command: []string{"printf", "said: %s\\n", "{prompt}"}},
 			"sleep": {Command: []string{"sleep", "60"}, Resume: []string{"printf", "resumed\\n"}},
