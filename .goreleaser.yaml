@@ -102,15 +102,10 @@ homebrew_casks:
             run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/tess"]
           end
 
+# GitHub's own release notes: one line per merged pull request, with its
+# title and the author's GitHub handle, never a commit email.
 changelog:
-  use: github
-  sort: asc
-  filters:
-    exclude:
-      - "^docs:"
-      - "^test:"
-      - "^chore:"
-      - "^ci:"
+  use: github-native
 
 release:
   # Tags such as v0.1.0-rc.1 publish as a pre-release.
