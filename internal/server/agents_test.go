@@ -229,3 +229,144 @@ func TestAgentResumeNeedsResumeCommand(t *testing.T) {
 		t.Errorf("resume of a missing workspace = %d, want 404", rec.Code)
 	}
 }
+
+func agentBodyJSON(name string, command, resume []string) string {
+	b, _ := json.Marshal(map[string]any{"name": name, "command": command, "resume": resume})
+	return string(b)
+}
+
+func listAgents(t *testing.T, h http.Handler, c *creds) map[string]agentInfo {
+	t.Helper()
+	var list []agentInfo
+	if err := json.NewDecoder(send(t, h, http.MethodGet, "/api/v1/agents", "", c, nil).Body).Decode(&list); err != nil {
+		t.Fatal(err)
+	}
+	out := make(map[string]agentInfo, len(list))
+	for _, a := range list {
+		out[a.Name] = a
+	}
+	return out
+}
+
+func TestAgentsFromUI(t *testing.T) {
+	h := testHandler(t, testUI)
+	c := signIn(t, h)
+
+	rec := send(t, h, http.MethodPost, "/api/v1/agents",
+		agentBodyJSON("hello", []string{"printf", "hi: %s\\n", "{prompt}"}, nil), c, nil)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("add = %d: %s", rec.Code, rec.Body)
+	}
+	got := listAgents(t, h, c)
+	if got["hello"].Source != "ui" || got["echo"].Source != "config" {
+		t.Errorf("sources = %q, %q, want ui and config", got["hello"].Source, got["echo"].Source)
+	}
+
+	// The new agent runs at once, with no restart.
+	ws := newWorkspace(t, h, c, "hello")
+	if rec := send(t, h, http.MethodPost, wsPath(ws, "start"), startBody("hello", "x"), c, nil); rec.Code != http.StatusOK {
+		t.Fatalf("start = %d: %s", rec.Code, rec.Body)
+	}
+	waitState(t, h, c, ws.ID, "exited")
+	out := send(t, h, http.MethodGet, wsPath(ws, "output"), "", c, nil).Body.String()
+	if !strings.Contains(out, "hi: x") {
+		t.Errorf("output = %q, want hi: x", out)
+	}
+
+	rec = send(t, h, http.MethodPut, "/api/v1/agents/hello",
+		agentBodyJSON("", []string{"printf", "bye\\n"}, []string{"printf", "back\\n"}), c, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("update = %d: %s", rec.Code, rec.Body)
+	}
+	if a := listAgents(t, h, c)["hello"]; len(a.Command) != 2 || len(a.Resume) != 2 {
+		t.Errorf("after update = %+v", a)
+	}
+
+	if rec := send(t, h, http.MethodDelete, "/api/v1/agents/hello", "", c, nil); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete = %d: %s", rec.Code, rec.Body)
+	}
+	if _, ok := listAgents(t, h, c)["hello"]; ok {
+		t.Error("hello still listed after delete")
+	}
+	if rec := send(t, h, http.MethodDelete, "/api/v1/agents/hello", "", c, nil); rec.Code != http.StatusNotFound {
+		t.Errorf("second delete = %d, want 404", rec.Code)
+	}
+}
+
+func TestAgentsFromUIRefused(t *testing.T) {
+	h := testHandler(t, testUI)
+	c := signIn(t, h)
+	if rec := send(t, h, http.MethodPost, "/api/v1/agents", agentBodyJSON("ok", []string{"true"}, nil), c, nil); rec.Code != http.StatusCreated {
+		t.Fatalf("add ok = %d: %s", rec.Code, rec.Body)
+	}
+
+	tests := []struct {
+		name   string
+		method string
+		path   string
+		body   string
+		want   int
+	}{
+		{"bad name", "POST", "/api/v1/agents", agentBodyJSON("Bad Name", []string{"true"}, nil), 400},
+		{"no command", "POST", "/api/v1/agents", agentBodyJSON("x", nil, nil), 400},
+		{"missing program", "POST", "/api/v1/agents", agentBodyJSON("x", []string{"no-such-program-tessaly"}, nil), 400},
+		{"relative path", "POST", "/api/v1/agents", agentBodyJSON("x", []string{"./run.sh"}, nil), 400},
+		{"missing resume program", "POST", "/api/v1/agents", agentBodyJSON("x", []string{"true"}, []string{"no-such-program-tessaly"}), 400},
+		{"prompt in resume", "POST", "/api/v1/agents", agentBodyJSON("x", []string{"true"}, []string{"true", "{prompt}"}), 400},
+		{"NUL byte", "POST", "/api/v1/agents", agentBodyJSON("x", []string{"true", "a\x00b"}, nil), 400},
+		{"too many args", "POST", "/api/v1/agents", agentBodyJSON("x", make([]string, 65), nil), 400},
+		{"unknown field", "POST", "/api/v1/agents", `{"name":"x","command":["true"],"shell":true}`, 400},
+		{"taken by UI agent", "POST", "/api/v1/agents", agentBodyJSON("ok", []string{"true"}, nil), 409},
+		{"taken by config", "POST", "/api/v1/agents", agentBodyJSON("echo", []string{"true"}, nil), 409},
+		{"change config agent", "PUT", "/api/v1/agents/echo", agentBodyJSON("", []string{"true"}, nil), 409},
+		{"remove config agent", "DELETE", "/api/v1/agents/echo", "", 409},
+		{"rename", "PUT", "/api/v1/agents/ok", agentBodyJSON("other", []string{"true"}, nil), 400},
+		{"change missing", "PUT", "/api/v1/agents/nope", agentBodyJSON("", []string{"true"}, nil), 404},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if rec := send(t, h, tt.method, tt.path, tt.body, c, nil); rec.Code != tt.want {
+				t.Errorf("%s %s = %d: %s, want %d", tt.method, tt.path, rec.Code, rec.Body, tt.want)
+			}
+		})
+	}
+}
+
+// Once a passkey exists, a session that has not just confirmed with one
+// cannot add an agent, because an agent is a command Tessaly runs.
+func TestAgentsFromUINeedFreshPasskey(t *testing.T) {
+	cfg := testConfig(t, testPort, testUI)
+	if err := cfg.Auth.EnablePasskeys(cfg.Store, testPort, nil, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cfg.Store.AddPasskey(context.Background(), []byte("cred"), "Laptop", []byte("{}")); err != nil {
+		t.Fatal(err)
+	}
+	h := Handler(cfg)
+	c := signIn(t, h)
+	for _, req := range []struct{ method, path, body string }{
+		{"POST", "/api/v1/agents", agentBodyJSON("x", []string{"true"}, nil)},
+		{"PUT", "/api/v1/agents/x", agentBodyJSON("", []string{"true"}, nil)},
+		{"DELETE", "/api/v1/agents/x", ""},
+	} {
+		if rec := send(t, h, req.method, req.path, req.body, c, nil); rec.Code != http.StatusForbidden {
+			t.Errorf("%s %s = %d, want 403", req.method, req.path, rec.Code)
+		}
+	}
+	if rec := send(t, h, http.MethodGet, "/api/v1/agents", "", c, nil); rec.Code != http.StatusOK {
+		t.Errorf("list = %d, want 200", rec.Code)
+	}
+}
+
+func TestAgentPresets(t *testing.T) {
+	h := testHandler(t, testUI)
+	c := signIn(t, h)
+	rec := send(t, h, http.MethodGet, "/api/v1/agents/presets", "", c, nil)
+	var list []struct {
+		Name    string   `json:"name"`
+		Command []string `json:"command"`
+	}
+	if err := json.NewDecoder(rec.Body).Decode(&list); err != nil || len(list) == 0 || list[0].Name != "claude" {
+		t.Errorf("presets = %+v, %v", list, err)
+	}
+}

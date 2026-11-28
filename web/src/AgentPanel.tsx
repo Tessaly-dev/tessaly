@@ -10,12 +10,14 @@ type Props = {
   onChange: () => Promise<void>;
   // terminal renders the live terminal. Tests pass a stand-in.
   terminal?: (props: TerminalProps) => ReactNode;
+  // onSetUpAgents opens the Settings tab, where agents are added.
+  onSetUpAgents?: () => void;
 };
 
 type TerminalProps = { workspaceId: number; session: string; onClose: () => void };
 
 // AgentPanel starts and stops a workspace's agent and shows its terminal.
-export function AgentPanel({ ws, agents, api, onChange, terminal = (p) => <Terminal {...p} /> }: Props) {
+export function AgentPanel({ ws, agents, api, onChange, terminal = (p) => <Terminal {...p} />, onSetUpAgents }: Props) {
   const [agent, setAgent] = useState("");
   const [prompt, setPrompt] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -45,7 +47,14 @@ export function AgentPanel({ ws, agents, api, onChange, terminal = (p) => <Termi
         </button>
       ) : agents.length === 0 ? (
         <p className="hint">
-          No agents set up. Add one to <code>~/.tessaly/config.toml</code> and restart <code>tess serve</code>.
+          No agents set up yet.{" "}
+          {onSetUpAgents ? (
+            <button type="button" onClick={onSetUpAgents}>
+              Set up an agent
+            </button>
+          ) : (
+            "Add one on the Settings tab."
+          )}
         </p>
       ) : (
         <form onSubmit={start}>

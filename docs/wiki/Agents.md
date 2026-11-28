@@ -2,11 +2,26 @@
 
 How Tessaly runs agents. For how to set up and run an agent, see [Agents](https://tessaly.dev/docs/agents/) in the user docs.
 
-Tessaly runs agent CLIs in workspaces. Today it has one adapter, the generic adapter: it runs any command you list in the config file, under a terminal, in the workspace's worktree. It does not read the agent's output, so it knows only whether the agent runs, whether it has been quiet for a while, and how it ended.
+Tessaly runs agent CLIs in workspaces. Today it has one adapter, the generic adapter: it runs any command you set up on the Settings tab or list in the config file, under a terminal, in the workspace's worktree. It does not read the agent's output, so it knows only whether the agent runs, whether it has been quiet for a while, and how it ended.
 
-## Config
+## Where agents come from
 
-Agents come from `~/.tessaly/config.toml`, read when `tess serve` starts (`internal/config`):
+Agents come from two places:
+
+- The Settings tab. These live in the `agents` table of `tessaly.db` (migration `0008_agents.sql`, `internal/store/agents.go`), with `command` and `resume` as JSON arrays. Every lookup reads the table, so a change applies to the next start or resume with no restart.
+- `~/.tessaly/config.toml`, read when `tess serve` starts (`internal/config`). These show as `"source": "config"` and cannot be changed or removed from the UI. A config agent wins over a UI agent with the same name, and the UI refuses to add one with a config agent's name.
+
+Both go through `config.CheckAgent`. A UI agent's programs (`command[0]` and `resume[0]`) must also be a name found with `exec.LookPath` on the daemon's PATH, or an absolute path, so a typo fails at save time. A relative path such as `./run.sh` is refused because it would depend on the folder `tess serve` started in.
+
+Adding, changing or removing an agent goes through `auth.RequireFreshIfPasskeys`: once any passkey exists, the session needs a passkey check in the last 5 minutes. Before the first passkey, the token is the only way in, so a token session may change agents. The daemon logs each change with its argv.
+
+### Presets
+
+`internal/agent/presets.go` lists known agent CLIs (Claude Code, Codex CLI, Gemini CLI, opencode, Aider) with a command and, where the CLI has one, a resume command. `GET /api/v1/agents/presets` returns them with `path` set to where `exec.LookPath` found each program, or `""`. Nothing is run to detect them. The UI offers the installed presets that are not set up yet as one-click buttons. To add a preset, add it to the list. `TestPresetsAreValidAgents` checks each one passes `CheckAgent`.
+
+## Config file
+
+The config file uses the same fields:
 
 ```toml
 [agents.aider]
@@ -25,6 +40,7 @@ command = ["bash"]
 - An element that is exactly `{prompt_file}` is replaced by the path of a file that holds the prompt. Use it when the CLI can read its task from a file. Arguments show in `ps` to every user on the machine, and a file does not. Tessaly writes the file to `~/.tessaly/prompts/workspace-<id>.txt` with mode 0600 just before the agent starts, and deletes it when the agent exits.
 - `resume` is optional. It is the argv that picks the agent's last session back up in the worktree. It cannot use `{prompt}` or `{prompt_file}`, because Tessaly does not keep the prompt. See [Resume after a restart](#resume-after-a-restart).
 - Agent names use lower-case letters, digits and dashes, up to 32 characters.
+- A command or resume command has at most 64 arguments, each at most 4 KiB.
 - Tessaly refuses to start if other users can write the file (`chmod go-w ~/.tessaly/config.toml`).
 
 ## Running
@@ -73,7 +89,11 @@ All routes need a signed-in session.
 
 | Method and path | Body | Reply |
 | --- | --- | --- |
-| `GET /api/v1/agents` | none | `200` with `[{name, command, resume}]`. `resume` is left out when the agent has none |
+| `GET /api/v1/agents` | none | `200` with `[{name, command, resume, source}]`. `resume` is left out when the agent has none. `source` is `config` or `ui` |
+| `GET /api/v1/agents/presets` | none | `200` with `[{name, label, command, resume, path}]` |
+| `POST /api/v1/agents` | `{"name": "claude", "command": ["claude", "{prompt}"], "resume": ["claude", "--continue"]}` | `201` with the agent. `400` for a bad name or command, or a program that is not found. `403` without a fresh passkey check when a passkey exists. `409` if the name is taken |
+| `PUT /api/v1/agents/{name}` | `{"command": [...], "resume": [...]}` | `200` with the agent. `400` as above, or for a different `name` in the body. `403` as above. `404` for no such UI agent. `409` for a config agent |
+| `DELETE /api/v1/agents/{name}` | none | `204`. `403` as above. `404` for no such UI agent. `409` for a config agent. Running agents keep running |
 | `POST /api/v1/workspaces/{id}/start` | `{"agent": "aider", "prompt": "..."}` | `200` with the workspace. `400` for an unknown agent, a bad prompt or a missing program. `409` unless the workspace is ready or exited. `429` when 16 agents run already |
 | `POST /api/v1/workspaces/{id}/resume` | none | `200` with the workspace. `400` if the last run's agent has no `resume` command. `409` unless tess cut off the last run. `429` when 16 agents run already |
 | `POST /api/v1/workspaces/{id}/stop` | none | `200` once the agent has exited. `409` if none runs |

@@ -120,27 +120,55 @@ func (c Config) validate() error {
 		}
 	}
 	for name, a := range c.Agents {
-		if !agentNameRE.MatchString(name) {
-			return fmt.Errorf("agent name %q must be 1 to 32 lower-case letters, digits or dashes", name)
+		if err := CheckAgent(name, a); err != nil {
+			return err
 		}
-		if len(a.Command) == 0 || a.Command[0] == "" {
-			return fmt.Errorf("agent %q needs a command, such as command = [\"aider\"]", name)
+	}
+	return nil
+}
+
+// Limits on an agent's argv, so a bad save cannot store a huge command.
+const (
+	maxAgentArgs   = 64
+	maxAgentArgLen = 4096
+)
+
+// CheckAgent checks an agent's name, command and resume command. Both the
+// config file and the UI go through it.
+func CheckAgent(name string, a Agent) error {
+	if !agentNameRE.MatchString(name) {
+		return fmt.Errorf("agent name %q must be 1 to 32 lower-case letters, digits or dashes", name)
+	}
+	if len(a.Command) == 0 || a.Command[0] == "" {
+		return fmt.Errorf("agent %q needs a command, such as command = [\"aider\"]", name)
+	}
+	if err := checkArgs(name, "command", a.Command); err != nil {
+		return err
+	}
+	if len(a.Resume) > 0 && a.Resume[0] == "" {
+		return fmt.Errorf("agent %q: resume must start with a program", name)
+	}
+	if err := checkArgs(name, "resume", a.Resume); err != nil {
+		return err
+	}
+	for _, arg := range a.Resume {
+		if arg == "{prompt}" || arg == "{prompt_file}" {
+			return fmt.Errorf("agent %q: resume cannot use %s, because Tessaly does not keep the prompt", name, arg)
 		}
-		for _, arg := range a.Command {
-			if strings.ContainsRune(arg, 0) {
-				return fmt.Errorf("agent %q: command holds a NUL byte", name)
-			}
+	}
+	return nil
+}
+
+func checkArgs(name, field string, argv []string) error {
+	if len(argv) > maxAgentArgs {
+		return fmt.Errorf("agent %q: %s can have at most %d arguments", name, field, maxAgentArgs)
+	}
+	for _, arg := range argv {
+		if strings.ContainsRune(arg, 0) {
+			return fmt.Errorf("agent %q: %s holds a NUL byte", name, field)
 		}
-		if len(a.Resume) > 0 && a.Resume[0] == "" {
-			return fmt.Errorf("agent %q: resume must start with a program", name)
-		}
-		for _, arg := range a.Resume {
-			if strings.ContainsRune(arg, 0) {
-				return fmt.Errorf("agent %q: resume holds a NUL byte", name)
-			}
-			if arg == "{prompt}" || arg == "{prompt_file}" {
-				return fmt.Errorf("agent %q: resume cannot use %s, because Tessaly does not keep the prompt", name, arg)
-			}
+		if len(arg) > maxAgentArgLen {
+			return fmt.Errorf("agent %q: each %s argument can be at most %d bytes", name, field, maxAgentArgLen)
 		}
 	}
 	return nil

@@ -77,7 +77,8 @@ type Config struct {
 	Store *store.Store
 	// Workspaces creates and archives workspaces and runs their agents.
 	Workspaces *workspace.Manager
-	// Agents are the agent CLIs from config.toml, by name.
+	// Agents are the agent CLIs from config.toml, by name. Agents added in
+	// the UI live in Store.
 	Agents map[string]config.Agent
 	// Forge opens pull requests.
 	Forge forge.Forge
@@ -120,8 +121,14 @@ func Handler(cfg Config) http.Handler {
 	api.HandleFunc("POST /api/v1/workspaces/{id}/archive", ws.archive)
 	api.HandleFunc("GET /api/v1/workspaces/{id}/diff", ws.diff)
 	api.HandleFunc("POST /api/v1/workspaces/{id}/ship", ws.ship)
-	agents := agentHandlers{agents: cfg.Agents, ws: ws}
+	agents := agentHandlers{agents: cfg.Agents, store: cfg.Store, ws: ws}
 	api.HandleFunc("GET /api/v1/agents", agents.list)
+	api.HandleFunc("GET /api/v1/agents/presets", agents.presets)
+	// An agent is a command Tessaly runs on this machine, so changing one
+	// needs a fresh passkey check once a passkey exists.
+	api.Handle("POST /api/v1/agents", cfg.Auth.RequireFreshIfPasskeys(http.HandlerFunc(agents.add)))
+	api.Handle("PUT /api/v1/agents/{name}", cfg.Auth.RequireFreshIfPasskeys(http.HandlerFunc(agents.update)))
+	api.Handle("DELETE /api/v1/agents/{name}", cfg.Auth.RequireFreshIfPasskeys(http.HandlerFunc(agents.remove)))
 	api.HandleFunc("POST /api/v1/workspaces/{id}/start", agents.start)
 	api.HandleFunc("POST /api/v1/workspaces/{id}/resume", agents.resume)
 	api.HandleFunc("POST /api/v1/workspaces/{id}/stop", agents.stop)

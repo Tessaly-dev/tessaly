@@ -14,6 +14,8 @@ import { signedOutEvent } from "./http";
 import { passkeyApi, type LoginOptions, type PasskeyApi } from "./passkey";
 import { UpdateNotice, UpdateSettings } from "./Updates";
 import { updatesApi, type UpdateStatus, type UpdatesApi } from "./updatesApi";
+import { AgentSettings } from "./AgentSettings";
+import { agentsApi, type AgentsApi } from "./agentsApi";
 
 type HealthState =
   | { kind: "loading" }
@@ -31,6 +33,7 @@ type Props = {
   workspaces?: WorkspacesApi;
   passkeys?: PasskeyApi;
   updates?: UpdatesApi;
+  agents?: AgentsApi;
 };
 
 const defaultAuth = authApi();
@@ -38,9 +41,10 @@ const defaultRepos = reposApi();
 const defaultWorkspaces = workspacesApi();
 const defaultPasskeys = passkeyApi();
 const defaultUpdates = updatesApi();
+const defaultAgents = agentsApi();
 
 export function App({ load = fetchHealth, auth = defaultAuth, initialToken = null, repos = defaultRepos,
-  workspaces = defaultWorkspaces, passkeys = defaultPasskeys, updates = defaultUpdates,
+  workspaces = defaultWorkspaces, passkeys = defaultPasskeys, updates = defaultUpdates, agents = defaultAgents,
 }: Props) {
   const [health, setHealth] = useState<HealthState>({ kind: "loading" });
   const [authState, setAuthState] = useState<AuthState>("checking");
@@ -126,7 +130,9 @@ export function App({ load = fetchHealth, auth = defaultAuth, initialToken = nul
           <SignIn options={loginOptions} onSignIn={signIn} onPasskey={passkeySignIn} />
         </>
       )}
-      {authState === "signedIn" && <SignedIn repos={repos} workspaces={workspaces} passkeys={passkeys} updates={updates} />}
+      {authState === "signedIn" && (
+        <SignedIn repos={repos} workspaces={workspaces} passkeys={passkeys} updates={updates} agents={agents} />
+      )}
     </main>
   );
 }
@@ -143,11 +149,12 @@ const tabs: { key: Tab; label: string }[] = [
 
 // SignedIn holds the tabs. Every panel stays mounted, so a terminal keeps
 // its connection and the repo list stays loaded while another tab shows.
-function SignedIn({ repos, workspaces, passkeys, updates }: {
+function SignedIn({ repos, workspaces, passkeys, updates, agents }: {
   repos: ReposApi;
   workspaces: WorkspacesApi;
   passkeys: PasskeyApi;
   updates: UpdatesApi;
+  agents: AgentsApi;
 }) {
   const [tab, setTab] = useState<Tab>("home");
   const [update, setUpdate] = useState<UpdateStatus | null>(null);
@@ -201,6 +208,7 @@ function SignedIn({ repos, workspaces, passkeys, updates }: {
           refresh={work.refresh}
           selected={selected}
           onSelect={setSelected}
+          onSetUpAgents={() => setTab("settings")}
         />
       </div>
       <div role="tabpanel" id="panel-board" aria-labelledby="tab-board" hidden={tab !== "board"}>
@@ -220,6 +228,7 @@ function SignedIn({ repos, workspaces, passkeys, updates }: {
         {tab === "passkeys" && <Passkeys api={passkeys} />}
       </div>
       <div role="tabpanel" id="panel-settings" aria-labelledby="tab-settings" hidden={tab !== "settings"}>
+        {tab === "settings" && <AgentSettings api={agents} passkeys={passkeys} onChange={work.reloadAgents} />}
         <UpdateSettings api={updates} status={update} onChange={setUpdate} />
       </div>
     </>

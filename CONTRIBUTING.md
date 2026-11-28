@@ -46,7 +46,7 @@ Platform rules:
 | Path | What lives there |
 | --- | --- |
 | `cmd/tess` | CLI entry point (binary name `tess`) |
-| `internal/agent` | Adapters that turn a prompt into an agent argv. They never run anything |
+| `internal/agent` | Adapters that turn a prompt into an agent argv, and the presets for known agent CLIs. They never run anything |
 | `internal/auth` | Login token, passkeys (WebAuthn), sign-in sessions and the middleware that guards the API |
 | `internal/control` | The host-only control socket and daemon lock behind `tess auth reset` |
 | `internal/checks` | Keeps the CI check status of each workspace's pull request, asking the forge every few minutes |
@@ -110,7 +110,7 @@ Rules:
 
 ### End-to-end tests
 
-The specs in `web/e2e/` use Playwright and Chromium. Each spec file starts `bin/tess` with a fresh `TESSALY_HOME` in a temp folder, a `config.toml` with test agents, and a git repo with one commit (see `web/e2e/daemon.ts`). The tests then drive the UI like a person would. They fail on any console error, so a CSP violation or a script error breaks the build.
+The specs in `web/e2e/` use Playwright and Chromium. Each spec file starts `bin/tess` with a fresh `TESSALY_HOME` in a temp folder, a `config.toml` with test agents (or none, for the agent setup test), and a git repo with one commit (see `web/e2e/daemon.ts`). The tests then drive the UI like a person would. They fail on any console error, so a CSP violation or a script error breaks the build.
 
 ```sh
 cd web && pnpm exec playwright install chromium   # once

@@ -22,15 +22,20 @@ export function useWorkspaces(api: WorkspacesApi) {
     }
   }, [api]);
 
-  useEffect(() => {
-    void refresh();
+  // reloadAgents runs at start and after a change on the Settings tab.
+  const reloadAgents = useCallback(() => {
     api
       .agents()
       .then(setAgents)
       .catch(() => setAgents([]));
+  }, [api]);
+
+  useEffect(() => {
+    void refresh();
+    reloadAgents();
     const timer = setInterval(() => void refresh(), pollMs);
     return () => clearInterval(timer);
-  }, [api, refresh]);
+  }, [refresh, reloadAgents]);
 
-  return { list, agents, error, refresh };
+  return { list, agents, error, refresh, reloadAgents };
 }
