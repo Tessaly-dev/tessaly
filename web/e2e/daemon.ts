@@ -21,8 +21,11 @@ export const binary = path.resolve(import.meta.dirname, "../../bin/tess");
 
 // startDaemon runs bin/tess on port with a fresh TESSALY_HOME, a config that
 // defines the agents the tests use, and a repo with one commit. extraConfig
-// goes at the top of config.toml.
-export async function startDaemon(port: number, extraConfig = ""): Promise<Daemon> {
+// goes at the top of config.toml. env adds to the daemon's environment.
+//
+// Update checks go to a closed port unless env sets TESSALY_UPDATE_URL, so
+// no test asks GitHub for releases.
+export async function startDaemon(port: number, extraConfig = "", env: Record<string, string> = {}): Promise<Daemon> {
   if (!existsSync(binary)) throw new Error(`${binary} not found. Run "make build" first.`);
   const root = mkdtempSync(path.join(tmpdir(), "tess-e2e-"));
   const home = path.join(root, "home");
@@ -46,7 +49,8 @@ export async function startDaemon(port: number, extraConfig = ""): Promise<Daemo
   git("commit", "-q", "--allow-empty", "-m", "first");
 
   const url = `http://127.0.0.1:${port}`;
-  let proc = await serve(port, home, url);
+  const daemonEnv = { TESSALY_UPDATE_URL: "http://127.0.0.1:1/no-update-checks-in-e2e", ...env };
+  let proc = await serve(port, home, url, daemonEnv);
   const token = readFileSync(path.join(home, "token"), "utf8").trim();
 
   return {
@@ -56,7 +60,7 @@ export async function startDaemon(port: number, extraConfig = ""): Promise<Daemo
     repo,
     async restart() {
       await stopProcess(proc);
-      proc = await serve(port, home, url);
+      proc = await serve(port, home, url, daemonEnv);
     },
     async stop() {
       await stopProcess(proc);
@@ -67,9 +71,9 @@ export async function startDaemon(port: number, extraConfig = ""): Promise<Daemo
 
 // serve starts tess serve on port with home as its data folder, and waits
 // until it answers.
-async function serve(port: number, home: string, url: string): Promise<ChildProcess> {
+async function serve(port: number, home: string, url: string, env: Record<string, string>): Promise<ChildProcess> {
   const proc = spawn(binary, ["serve", "--port", String(port)], {
-    env: { ...process.env, TESSALY_HOME: home },
+    env: { ...process.env, ...env, TESSALY_HOME: home },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let log = "";

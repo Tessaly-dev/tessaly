@@ -6,6 +6,7 @@
 - [Workspaces](Workspaces)
 - [Agents](Agents)
 - [Pull requests](Pull-requests)
+- [Updates](Updates)
 - [Releasing](Releasing)
 - [Threat model](Threat-model)
 - [User docs](https://tessaly.dev/docs/)

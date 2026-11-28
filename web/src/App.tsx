@@ -12,6 +12,8 @@ import { SignIn } from "./SignIn";
 import { Passkeys, ResetNotice } from "./Passkeys";
 import { signedOutEvent } from "./http";
 import { passkeyApi, type LoginOptions, type PasskeyApi } from "./passkey";
+import { UpdateNotice, UpdateSettings } from "./Updates";
+import { updatesApi, type UpdateStatus, type UpdatesApi } from "./updates";
 
 type HealthState =
   | { kind: "loading" }
@@ -28,15 +30,17 @@ type Props = {
   repos?: ReposApi;
   workspaces?: WorkspacesApi;
   passkeys?: PasskeyApi;
+  updates?: UpdatesApi;
 };
 
 const defaultAuth = authApi();
 const defaultRepos = reposApi();
 const defaultWorkspaces = workspacesApi();
 const defaultPasskeys = passkeyApi();
+const defaultUpdates = updatesApi();
 
 export function App({ load = fetchHealth, auth = defaultAuth, initialToken = null, repos = defaultRepos,
-  workspaces = defaultWorkspaces, passkeys = defaultPasskeys,
+  workspaces = defaultWorkspaces, passkeys = defaultPasskeys, updates = defaultUpdates,
 }: Props) {
   const [health, setHealth] = useState<HealthState>({ kind: "loading" });
   const [authState, setAuthState] = useState<AuthState>("checking");
@@ -122,24 +126,48 @@ export function App({ load = fetchHealth, auth = defaultAuth, initialToken = nul
           <SignIn options={loginOptions} onSignIn={signIn} onPasskey={passkeySignIn} />
         </>
       )}
-      {authState === "signedIn" && <SignedIn repos={repos} workspaces={workspaces} passkeys={passkeys} />}
+      {authState === "signedIn" && <SignedIn repos={repos} workspaces={workspaces} passkeys={passkeys} updates={updates} />}
     </main>
   );
 }
 
-type Tab = "home" | "board" | "repos" | "passkeys";
+type Tab = "home" | "board" | "repos" | "passkeys" | "settings";
 
 const tabs: { key: Tab; label: string }[] = [
   { key: "home", label: "Home" },
   { key: "board", label: "Board" },
   { key: "repos", label: "Repositories" },
   { key: "passkeys", label: "Passkeys" },
+  { key: "settings", label: "Settings" },
 ];
 
 // SignedIn holds the tabs. Every panel stays mounted, so a terminal keeps
 // its connection and the repo list stays loaded while another tab shows.
-function SignedIn({ repos, workspaces, passkeys }: { repos: ReposApi; workspaces: WorkspacesApi; passkeys: PasskeyApi }) {
+function SignedIn({ repos, workspaces, passkeys, updates }: {
+  repos: ReposApi;
+  workspaces: WorkspacesApi;
+  passkeys: PasskeyApi;
+  updates: UpdatesApi;
+}) {
   const [tab, setTab] = useState<Tab>("home");
+  const [update, setUpdate] = useState<UpdateStatus | null>(null);
+
+  // The daemon checks for releases once a day. Asking it again every hour
+  // picks up its answer in a tab that stays open. A failure shows nothing.
+  useEffect(() => {
+    let active = true;
+    const load = () =>
+      updates
+        .status()
+        .then((s) => active && setUpdate(s))
+        .catch(() => undefined);
+    void load();
+    const timer = window.setInterval(load, 60 * 60 * 1000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [updates]);
   const [repoList, setRepoList] = useState<Repo[]>([]);
   const [selected, setSelected] = useState<number | null>(null);
   const work = useWorkspaces(workspaces);
@@ -147,6 +175,7 @@ function SignedIn({ repos, workspaces, passkeys }: { repos: ReposApi; workspaces
   return (
     <>
       <ResetNotice api={passkeys} />
+      <UpdateNotice status={update} />
       <nav role="tablist" aria-label="Views" className="tabs">
         {tabs.map((t) => (
           <button
@@ -189,6 +218,9 @@ function SignedIn({ repos, workspaces, passkeys }: { repos: ReposApi; workspaces
       </div>
       <div role="tabpanel" id="panel-passkeys" aria-labelledby="tab-passkeys" hidden={tab !== "passkeys"}>
         {tab === "passkeys" && <Passkeys api={passkeys} />}
+      </div>
+      <div role="tabpanel" id="panel-settings" aria-labelledby="tab-settings" hidden={tab !== "settings"}>
+        <UpdateSettings api={updates} status={update} onChange={setUpdate} />
       </div>
     </>
   );

@@ -234,12 +234,13 @@ jobs:
       - name: Install Chromium for the E2E tests
         working-directory: web
         run: pnpm exec playwright install --with-deps chromium
-      # The E2E tests drive the real binary built for this runner.
+      # The E2E tests drive the real binary built for this runner. The
+      # update check test needs a release version, as "make e2e" sets.
       - name: E2E tests
         env:
           CGO_ENABLED: "0"
         run: |
-          go build -trimpath -o bin/tess ./cmd/tess
+          go build -trimpath -ldflags "-X github.com/tessaly-dev/tessaly/internal/version.Version=v0.0.0-e2e" -o bin/tess ./cmd/tess
           cd web && pnpm run e2e
       # A snapshot runs the release config end to end for every target,
       # images included, without signing or publishing, so a broken config

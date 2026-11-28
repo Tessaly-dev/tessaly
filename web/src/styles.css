@@ -395,3 +395,13 @@ textarea {
   padding: 0.5rem 1rem;
   margin-bottom: 1rem;
 }
+
+.toggle {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.update-notice p {
+  margin: 0;
+}

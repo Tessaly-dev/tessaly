@@ -6,6 +6,7 @@ import type { AuthApi } from "./api";
 import type { ReposApi } from "./repos";
 import type { WorkspacesApi } from "./workspaces";
 import type { LoginOptions, PasskeyApi } from "./passkey";
+import type { UpdatesApi } from "./updates";
 
 afterEach(cleanup);
 
@@ -81,6 +82,20 @@ describe("App", () => {
   it("shows the sign-in form when the link token is wrong", async () => {
     render(<App repos={noRepos} workspaces={noWorkspaces} load={healthy} auth={fakeAuth(false)} initialToken="stale" />);
     expect(await screen.findByLabelText("Token")).toBeTruthy();
+  });
+
+  it("shows a new version above the tabs, and the switch in Settings", async () => {
+    const updates: UpdatesApi = {
+      status: async () => ({
+        enabled: true, locked: false, channel: "stable", current: "v0.1.0", latest: "v0.2.0", available: true,
+        changelogUrl: "https://tessaly.dev/changelog/#v0.2.0",
+      }),
+      setEnabled: async () => Promise.reject(new Error("unused")),
+    };
+    render(<App repos={noRepos} workspaces={noWorkspaces} load={healthy} auth={fakeAuth(true)} updates={updates} />);
+    expect(await screen.findByText(/Tessaly v0\.2\.0 is available/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Settings" }));
+    expect((screen.getByRole("checkbox", { name: "Tell me when a new version is out" }) as HTMLInputElement).checked).toBe(true);
   });
 
   it("signs out", async () => {
