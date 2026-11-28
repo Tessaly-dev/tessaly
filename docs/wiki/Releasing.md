@@ -43,6 +43,16 @@ There is no native Windows build. Windows users run the Linux build in WSL2.
 2. Install and use it for a few days.
 3. If it holds up, run **Tag a release** with version `v0.1.0` and **commit** `v0.1.0-rc.1`. The full release then ships the same commit you tested, even if `main` has moved on. **Commit** also takes a full 40-character commit SHA.
 
+GitHub does not let a workflow tag a commit whose workflow files differ from those on `main`. If any file in `.github/workflows/` changed since the rc, **Tag a release** stops and prints the commands to push the tag from a terminal instead:
+
+```sh
+git fetch --tags
+git tag -a v0.1.0 -m v0.1.0 v0.1.0-rc.1^{commit}
+git push origin v0.1.0
+```
+
+Pushing the tag starts the Release workflow in the same way.
+
 ## Fix a release candidate
 
 Fixes go to `main` first, then onto a release branch, so `main` never misses a fix.

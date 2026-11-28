@@ -55,6 +55,7 @@ jobs:
       - name: Find the commit
         env:
           COMMIT: ${{ inputs.commit }}
+          VERSION: ${{ inputs.version }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           api() { gh api "repos/$GITHUB_REPOSITORY/$1" --jq "$2"; }
@@ -83,6 +84,13 @@ jobs:
             if on_branch "$branch"; then found=$branch; break; fi
           done
           [[ -n "$found" ]] || { echo "::error::Commit $sha is not on main or a release/* branch."; exit 1; }
+          # GitHub refuses to let this workflow's token create a ref on a commit
+          # whose workflow files differ from main's, so stop with a clear message.
+          changed=$(api "compare/$sha...$GITHUB_SHA" '[.files[].filename | select(startswith(".github/workflows/"))] | length')
+          if [[ "$changed" != 0 ]]; then
+            echo "::error::Workflow files changed on main since $sha, so GitHub will not let this workflow tag it. Push the tag from a terminal instead: git tag -a $VERSION -m $VERSION $sha && git push origin $VERSION"
+            exit 1
+          fi
           echo "Releasing $sha from $found"
           echo "SHA=$sha" >>"$GITHUB_ENV"
 
