@@ -1,0 +1,106 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Backport
+
+# Label a pull request on main with backport/0.1 to copy its change onto the
+# release/0.1 branch. After the pull request merges, or when the label is
+# added to a merged one, this cherry-picks the merged commit onto a new
+# branch and opens a pull request against release/0.1. If the pick
+# conflicts, it comments on the original pull request instead.
+on:
+  # zizmor: ignore[dangerous-triggers] runs only for merged pull requests, and
+  # never builds or runs their code. It only cherry-picks a commit already on main.
+  pull_request_target:
+    types: [closed, labeled]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  backport:
+    name: Open backport pull requests
+    if: >-
+      github.event.pull_request.merged == true &&
+      (github.event.action == 'closed' || startsWith(github.event.label.name, 'backport/'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # Holds the release bot's key. Limit it to the main branch in the repo
+    # settings.
+    environment: release-bot
+    permissions:
+      contents: read
+    steps:
+      - name: Pick the branches
+        id: pick
+        env:
+          ACTION: ${{ github.event.action }}
+          LABEL: ${{ github.event.label.name }}
+        run: |
+          if [[ "$ACTION" == labeled ]]; then
+            labels=$LABEL
+          else
+            labels=$(jq -r '.pull_request.labels[].name' "$GITHUB_EVENT_PATH")
+          fi
+          lines=""
+          for label in $labels; do
+            [[ "$label" =~ ^backport/([0-9]+\.[0-9]+)$ ]] && lines="$lines ${BASH_REMATCH[1]}"
+          done
+          echo "lines=${lines# }" >>"$GITHUB_OUTPUT"
+          [[ -n "$lines" ]] && echo "Backporting to:$lines" || echo "No backport labels."
+
+      # The bot's token, unlike GITHUB_TOKEN, starts CI on the pull requests it
+      # opens and can push branches whose workflow files differ from main.
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        if: steps.pick.outputs.lines != ''
+        id: bot
+        with:
+          client-id: ${{ vars.RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+          permission-contents: write
+          permission-workflows: write
+          permission-pull-requests: write
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.pick.outputs.lines != ''
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ steps.bot.outputs.token }}
+          # The push below needs the bot's credentials. Nothing from the pull
+          # request runs in this job.
+          persist-credentials: true
+
+      - name: Cherry-pick and open pull requests
+        if: steps.pick.outputs.lines != ''
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          LINES: ${{ steps.pick.outputs.lines }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          TITLE: ${{ github.event.pull_request.title }}
+          SHA: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::No merge commit."; exit 1; }
+          git config user.name "tessaly-release[bot]"
+          git config user.email "hello@tessaly.dev"
+          for line in $LINES; do
+            target=release/$line
+            head=backport/$NUMBER-to-$line
+            if ! git rev-parse --verify -q "refs/remotes/origin/$target" >/dev/null; then
+              gh pr comment "$NUMBER" --body "There is no $target branch, so I could not backport this."
+              continue
+            fi
+            if gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$head" >/dev/null 2>&1; then
+              echo "$head already exists."; continue
+            fi
+            git switch -q -C "$head" "refs/remotes/origin/$target"
+            if ! git cherry-pick -x "$SHA"; then
+              git cherry-pick --abort
+              # shellcheck disable=SC2016 # the backticks are Markdown
+              gh pr comment "$NUMBER" --body "$(printf 'The change does not apply cleanly to `%s`. To backport it by hand:\n\n```sh\ngit switch -c %s origin/%s\ngit cherry-pick -x %s\n# fix the conflicts, then\ngit cherry-pick --continue\ngit push origin %s\n```\n\nThen open a pull request against `%s`.' \
+                "$target" "$head" "$target" "$SHA" "$head" "$target")"
+              continue
+            fi
+            git push -q origin "$head"
+            gh pr create --base "$target" --head "$head" \
+              --title "[$line] $TITLE" \
+              --body "Backport of #$NUMBER to \`$target\`, made by the Backport workflow."
+          done

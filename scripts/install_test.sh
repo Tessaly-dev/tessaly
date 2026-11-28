@@ -49,6 +49,16 @@ expect_fail() {
 }
 
 expect_ok "installs a release" env
+
+# A releases feed: 9.9 is the newest line (beta), 9.8 the line before (stable).
+feed() { for v in "$@"; do printf '<link href="https://github.com/x/y/releases/tag/%s"/>\n' "$v"; done >"$work/feed"; }
+feed v9.10.0-rc.1 v9.9.9 v9.9.0 v9.8.2 v9.8.10 v9.7.5
+expect_ok "beta installs the newest line" env TESS_VERSION= TESS_CHANNEL=beta TESS_RELEASES_FEED="file://$work/feed"
+feed v9.10.1 v9.10.0 v9.9.9 v9.9.8 v9.8.1
+expect_ok "stable installs the line before beta" env TESS_VERSION= TESS_RELEASES_FEED="file://$work/feed"
+feed v9.9.9 v9.9.1
+expect_ok "stable with one line installs its newest" env TESS_VERSION= TESS_RELEASES_FEED="file://$work/feed"
+expect_fail "rejects an unknown channel" "must be stable or beta" env TESS_VERSION= TESS_CHANNEL=nightly TESS_RELEASES_FEED="file://$work/feed"
 expect_fail "rejects a bad signature" "signature on checksums.txt is not valid" env COSIGN_FAIL=1
 expect_fail "rejects a malformed version" "must look like v0.1.0" env TESS_VERSION='v1;rm -rf /'
 

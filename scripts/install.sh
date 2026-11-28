@@ -10,10 +10,13 @@
 # installed, and puts tess in ~/.local/bin. It never uses sudo.
 #
 # Settings, all optional:
-#   TESS_VERSION      version to install, such as v0.1.0 (default: latest)
+#   TESS_CHANNEL      stable (default) or beta. beta is the newest minor
+#                     line, stable the one before it.
+#   TESS_VERSION      version to install, such as v0.1.0 (overrides TESS_CHANNEL)
 #   TESS_INSTALL_DIR  folder for the binary (default: ~/.local/bin)
 #   TESS_REQUIRE_SIGNATURE=1  stop if cosign is missing
 #   TESS_DOWNLOAD_URL base URL of the release files, for mirrors and tests
+#   TESS_RELEASES_FEED URL of the releases feed, for tests
 set -eu
 
 REPO="Tessaly-dev/tessaly"
@@ -43,15 +46,28 @@ detect_arch() {
 	esac
 }
 
-# latest_version reads the tag that github.com/<repo>/releases/latest
-# redirects to, so it needs no API token and no JSON parser.
-latest_version() {
-	url=$(curl -fsSLI --proto '=https' --proto-redir '=https' -o /dev/null -w '%{url_effective}' \
-		"https://github.com/${REPO}/releases/latest") ||
-		fail "could not find the latest release"
-	tag=${url##*/}
-	valid_version "$tag" || fail "no published release found"
-	echo "$tag"
+# channel_version picks the release for a channel from the public releases
+# feed, so it needs no API token and no JSON parser. beta is the newest plain
+# version. stable is the newest version of the minor line before it, or the
+# newest version when there is only one line. Pre-releases are skipped.
+channel_version() {
+	feed=$(curl -fsSL --proto '=https,file' --proto-redir '=https' \
+		"${TESS_RELEASES_FEED:-https://github.com/${REPO}/releases.atom}") ||
+		fail "could not read the list of releases"
+	versions=$(printf '%s\n' "$feed" |
+		grep -oE 'releases/tag/v[0-9]+\.[0-9]+\.[0-9]+"' |
+		sed -e 's|releases/tag/v||' -e 's|"||' |
+		sort -u -t. -k1,1n -k2,2n -k3,3n)
+	[ -n "$versions" ] || fail "no published release found"
+	beta=$(printf '%s\n' "$versions" | tail -n 1)
+	case "$1" in
+	beta) echo "v$beta" ;;
+	stable)
+		stable=$(printf '%s\n' "$versions" | awk -F. -v line="${beta%.*}" '$1 "." $2 != line { s = $0 } END { print s }')
+		echo "v${stable:-$beta}"
+		;;
+	*) fail "TESS_CHANNEL must be stable or beta, got '$1'" ;;
+	esac
 }
 
 # valid_version accepts v1.2.3 and v1.2.3-rc.1, and nothing that could
@@ -92,7 +108,7 @@ main() {
 	os=$(detect_os)
 	arch=$(detect_arch)
 	version=${TESS_VERSION:-}
-	[ -n "$version" ] || version=$(latest_version)
+	[ -n "$version" ] || version=$(channel_version "${TESS_CHANNEL:-stable}")
 	valid_version "$version" || fail "TESS_VERSION must look like v0.1.0, got '$version'"
 	base=${TESS_DOWNLOAD_URL:-https://github.com/${REPO}/releases/download/${version}}
 	dir=${TESS_INSTALL_DIR:-$HOME/.local/bin}
