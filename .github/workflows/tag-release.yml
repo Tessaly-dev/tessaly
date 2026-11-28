@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Tag a release
+
+# "Run workflow" on the Actions tab, from main, with a version such as v0.1.0.
+# It tags the head of main and starts the Release workflow on that tag, so the
+# release runs exactly as if the tag had been pushed by hand.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, such as v0.1.0 or v0.2.0-rc.1"
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: tag-release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: Tag main and start the release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # create the tag
+      actions: write  # start the Release workflow
+    steps:
+      # The version goes through env, never straight into the script, and must
+      # be a plain version, so it cannot change the command.
+      - name: Check the input
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "::error::Run this from main."; exit 1; }
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] ||
+            { echo "::error::Version must look like v0.1.0 or v0.1.0-rc.1."; exit 1; }
+
+      - name: Create the tag
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" >/dev/null 2>&1; then
+            echo "::error::Tag $VERSION already exists."; exit 1
+          fi
+          # An annotated tag on the exact commit this run started from.
+          tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/tags" \
+            -f tag="$VERSION" -f message="$VERSION" -f object="$GITHUB_SHA" -f type=commit --jq .sha)
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$VERSION" -f sha="$tag_sha" >/dev/null
+          echo "Tagged $GITHUB_SHA as $VERSION"
+
+      # A tag created with GITHUB_TOKEN does not start workflows by itself, so
+      # start the Release workflow on the new tag directly.
+      - name: Start the release
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$VERSION"
