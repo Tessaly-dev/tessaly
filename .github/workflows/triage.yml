@@ -3,7 +3,9 @@ name: Triage
 on:
   issues:
     types: [opened, labeled]
-  issue_comment:
+  # Safe here: the shared job checks out no code, reads no secrets and only
+  # passes issue data to the API, never to a shell.
+  issue_comment: # zizmor: ignore[dangerous-triggers]
     types: [created]
 permissions: {}
 jobs:

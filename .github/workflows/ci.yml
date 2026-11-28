@@ -17,8 +17,7 @@ on:
       - "scripts/**"
       - "web/**"
       - "!web/**/*.md"
-      - .github/workflows/ci.yml
-      - .github/workflows/release.yml
+      - ".github/workflows/**"
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
@@ -32,8 +31,7 @@ on:
       - "scripts/**"
       - "web/**"
       - "!web/**/*.md"
-      - .github/workflows/ci.yml
-      - .github/workflows/release.yml
+      - ".github/workflows/**"
 
 # Least privilege: every job only reads the repo. Jobs that need more must ask
 # for it themselves.
@@ -48,6 +46,7 @@ env:
   GOLANGCI_LINT_VERSION: v2.15.0
   GOVULNCHECK_VERSION: v1.10.0
   GORELEASER_VERSION: v2.20.3
+  ZIZMOR_VERSION: 1.33.1
 
 jobs:
   lint:
@@ -71,8 +70,12 @@ jobs:
         run: go vet ./...
       - name: shellcheck
         run: shellcheck scripts/*.sh
+      # Checks the workflows for leaked credentials, template injection,
+      # unpinned actions and risky triggers.
+      - name: zizmor
+        run: pipx run "zizmor==${ZIZMOR_VERSION}" --offline .github/workflows
       - name: govulncheck
-        run: go run golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION} ./...
+        run: go run golang.org/x/vuln/cmd/govulncheck@"${GOVULNCHECK_VERSION}" ./...
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: web/package.json
@@ -126,18 +129,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # No caches in the job that runs the release config, like the release
+      # workflow itself.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           check-latest: true
+          cache: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: web/package.json
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-          cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
+          package-manager-cache: false
       - name: Build UI
         working-directory: web
         run: |
