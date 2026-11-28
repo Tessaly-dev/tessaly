@@ -23,8 +23,8 @@ There is no native Windows build. Windows users run the Linux build in WSL2.
 
 1. Make sure `main` is green and holds everything for the release.
 2. Start the release, either way:
-   - From GitHub: on the Actions tab, open **Tag a release**, click **Run workflow**, keep the branch on `main`, enter the version such as `v0.1.0`, and run it. It tags the head of `main` and starts the Release workflow on that tag.
-   - From a terminal: tag the commit on `main` and push the tag.
+   - From GitHub: on the Actions tab, open **Tag a release**, click **Run workflow**, keep the branch on `main`, enter the version such as `v0.1.0`, and run it. Leave **commit** empty to tag the head of `main`. It starts the Release workflow on the new tag.
+   - From a terminal: tag the commit and push the tag.
 
      ```sh
      git switch main && git pull
@@ -33,9 +33,41 @@ There is no native Windows build. Windows users run the Linux build in WSL2.
      ```
 
    A version with a suffix, such as `v0.1.0-rc.1`, makes a pre-release.
-3. Approve the Release run when it waits on the `release` environment, then wait for it to finish. It stops if the tagged commit is not on `main`.
+3. Approve the Release run when it waits on the `release` environment, then wait for it to finish. It stops if the tagged commit is not on `main` or a `release/*` branch.
 4. Open the draft on the releases page, read the notes, then publish it.
 5. Add the release to the site's changelog in `src/data/changelog.ts` in [Tessaly-dev/tessaly.dev](https://github.com/Tessaly-dev/tessaly.dev): new features with a link to their docs page, and fixes, in plain words. Leave out CI, build and test changes, which the GitHub notes already list.
+
+## Test with a release candidate, then promote it
+
+1. Cut `v0.1.0-rc.1` from the head of `main` as above.
+2. Install and use it for a few days.
+3. If it holds up, run **Tag a release** with version `v0.1.0` and **commit** `v0.1.0-rc.1`. The full release then ships the same commit you tested, even if `main` has moved on. **Commit** also takes a full 40-character commit SHA.
+
+## Fix a release candidate
+
+Fixes go to `main` first, then onto a release branch, so `main` never misses a fix.
+
+1. Create `release/0.1` from the rc commit, once per minor version:
+
+   ```sh
+   git push origin v0.1.0-rc.1^{commit}:refs/heads/release/0.1
+   ```
+
+2. Merge the fix to `main` by pull request as usual.
+3. Cherry-pick it onto `release/0.1` in a new branch and open a pull request against `release/0.1`:
+
+   ```sh
+   git switch -c fix-rc release/0.1
+   git cherry-pick -x <commit on main>
+   git push origin fix-rc
+   ```
+
+4. After it merges, run **Tag a release** with version `v0.1.0-rc.2` and **commit** set to the full SHA of the head of `release/0.1`.
+5. Test it, then promote it with version `v0.1.0` and **commit** `v0.1.0-rc.2`.
+
+Later patch releases, such as `v0.1.1`, use the same branch.
+
+Protect `release/*` with a branch ruleset that requires a pull request, the same as `main`, so nothing lands on a release branch without review.
 
 If you reject the approval, the tag stays. Delete it with `git push origin :refs/tags/v0.1.0` before you try the same version again.
 
@@ -69,7 +101,7 @@ The macOS binaries are not notarized by Apple, so the cask clears the quarantine
 
 ## How the workflow stays safe
 
-- It runs only on `v*` tags, and only for commits already on `main`. **Tag a release** runs only from `main`, accepts only a plain version such as `v0.1.0`, refuses a tag that exists, and passes the version through an environment variable, never straight into a script.
+- It runs only on `v*` tags, and only for commits already on `main` or a `release/*` branch. **Tag a release** runs only from `main`, accepts only a plain version such as `v0.1.0`, accepts only a version tag or a full commit SHA as the commit, refuses a tag that exists, and passes its inputs through environment variables, never straight into a script.
 - The workflow has no permissions by default. The release job gets `contents: write`, `packages: write`, `id-token: write` and `attestations: write`, and nothing else.
 - Every action is pinned to a full commit SHA, and GoReleaser to an exact version.
 - It uses no dependency caches, so a cache written by another workflow cannot reach a release.
