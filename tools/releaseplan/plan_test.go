@@ -179,7 +179,7 @@ func TestGitRepo(t *testing.T) {
 			t.Fatalf("git %v: %v\n%s", args, err, out)
 		}
 	}
-	if err := os.Mkdir(origin, 0o755); err != nil {
+	if err := os.Mkdir(origin, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	run(origin, "init", "-q", "-b", "main")

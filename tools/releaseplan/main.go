@@ -14,24 +14,25 @@ import (
 // branches are remote refs under origin/.
 type gitRepo struct{}
 
-func git(args ...string) ([]string, error) {
-	out, err := exec.Command("git", args...).Output()
+func gitOut(args ...string) (string, error) {
+	out, err := exec.Command("git", args...).Output() // #nosec G204 -- fixed argv, no shell.
 	if err != nil {
-		return nil, fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
+		return "", fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
 	}
-	return strings.Fields(strings.TrimSpace(string(out))), nil
+	return strings.TrimSpace(string(out)), nil
+}
+
+func git(args ...string) ([]string, error) {
+	out, err := gitOut(args...)
+	return strings.Fields(out), err
 }
 
 func gitLines(args ...string) ([]string, error) {
-	out, err := exec.Command("git", args...).Output()
-	if err != nil {
-		return nil, fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
+	out, err := gitOut(args...)
+	if err != nil || out == "" {
+		return nil, err
 	}
-	s := strings.TrimSpace(string(out))
-	if s == "" {
-		return nil, nil
-	}
-	return strings.Split(s, "\n"), nil
+	return strings.Split(out, "\n"), nil
 }
 
 func ref(name string) string {
@@ -50,8 +51,11 @@ func (gitRepo) Branches() ([]string, error) {
 
 func (gitRepo) Rev(name string) (string, error) {
 	out, err := git("rev-parse", "--verify", ref(name))
-	if err != nil || len(out) != 1 {
-		return "", fmt.Errorf("cannot resolve %s: %v", name, err)
+	if err != nil {
+		return "", fmt.Errorf("cannot resolve %s: %w", name, err)
+	}
+	if len(out) != 1 {
+		return "", fmt.Errorf("cannot resolve %s", name)
 	}
 	return out[0], nil
 }
