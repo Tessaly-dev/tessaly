@@ -184,7 +184,8 @@ func (c *Checker) Status(ctx context.Context) Status {
 	if s.Channel == Nightly {
 		// Both are short forms of a commit, so either can be the longer one.
 		own := nightlyCommit(s.Current)
-		s.Available = own == "" || !(strings.HasPrefix(own, s.Latest) || strings.HasPrefix(s.Latest, own))
+		same := own != "" && (strings.HasPrefix(own, s.Latest) || strings.HasPrefix(s.Latest, own))
+		s.Available = !same
 		if s.Available {
 			s.ChangelogURL = NightlyURL
 		}
