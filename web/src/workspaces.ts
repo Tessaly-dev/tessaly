@@ -34,7 +34,9 @@ export type ChecksSummary = {
 };
 
 // resume, when set, is the command that picks up the agent's last session.
-export type Agent = { name: string; command: string[]; resume?: string[] };
+// source is "config" for agents from config.toml and "ui" for agents added
+// on the Settings tab.
+export type Agent = { name: string; command: string[]; resume?: string[]; source?: "config" | "ui" };
 
 export type WorkspacesApi = {
   list(): Promise<Workspace[]>;

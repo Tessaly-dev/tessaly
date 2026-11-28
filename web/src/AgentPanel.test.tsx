@@ -71,9 +71,13 @@ describe("AgentPanel", () => {
     await vi.waitFor(() => expect(api.stop).toHaveBeenCalledWith(1));
   });
 
-  it("explains how to add an agent", () => {
-    render(<AgentPanel ws={ws} agents={[]} api={fakeApi()} onChange={async () => undefined} />);
-    expect(screen.getByText(/No agents set up/)).toBeTruthy();
+  it("sends you to Settings to add an agent", () => {
+    const onSetUp = vi.fn();
+    render(<AgentPanel ws={ws} agents={[]} api={fakeApi()} onChange={async () => undefined} onSetUpAgents={onSetUp} />);
+    expect(screen.getByText(/No agents set up yet/)).toBeTruthy();
+    expect(screen.queryByText(/config.toml/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Set up an agent" }));
+    expect(onSetUp).toHaveBeenCalled();
   });
 
   it("shows the daemon's error", async () => {

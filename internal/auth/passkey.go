@@ -537,6 +537,26 @@ func (a *Auth) RequireFresh(next http.Handler) http.Handler {
 	})
 }
 
+// RequireFreshIfPasskeys is RequireFresh once any passkey exists. Before
+// the first passkey the token is the only way in, so a token session may go
+// ahead. Use it for changes that make Tessaly run something new, such as
+// adding an agent. It must sit inside Require.
+func (a *Auth) RequireFreshIfPasskeys(next http.Handler) http.Handler {
+	fresh := a.RequireFresh(next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		has, err := a.hasPasskeys(r.Context())
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		if has {
+			fresh.ServeHTTP(w, r)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // passkeyHost returns the passkey site r came to. Elsewhere it replies 400
 // with the address to use.
 func (a *Auth) passkeyHost(w http.ResponseWriter, r *http.Request) (*passkeys, bool) {

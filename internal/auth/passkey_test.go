@@ -203,6 +203,9 @@ func newTestAuthAt(t *testing.T, allowToken bool, public *url.URL) *testAuth {
 	api.Handle("POST /api/fresh", a.RequireFresh(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})))
+	api.Handle("POST /api/fresh-if", a.RequireFreshIfPasskeys(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})))
 	mux.Handle("/api/", a.Require(api))
 	return &testAuth{Auth: a, h: mux, db: db, host: testHost}
 }
@@ -480,6 +483,10 @@ func TestPasskeyFailuresCountTowardTheLimit(t *testing.T) {
 func TestChangingPasskeysNeedsAFreshCheck(t *testing.T) {
 	ta := newTestAuth(t, true)
 	token := signedIn(t, ta.tokenLogin(t))
+	// Before the first passkey, a token session may make guarded changes.
+	if rec := ta.do(t, token, "POST", "/api/fresh-if", nil); rec.Code != http.StatusNoContent {
+		t.Errorf("RequireFreshIfPasskeys with no passkeys = %d, want 204", rec.Code)
+	}
 	dev := newAuthenticator(t)
 	if rec := ta.register(t, token, dev); rec.Code != http.StatusCreated {
 		t.Fatalf("first register = %d", rec.Code)
@@ -496,6 +503,9 @@ func TestChangingPasskeysNeedsAFreshCheck(t *testing.T) {
 	if rec := ta.do(t, other, "POST", "/api/fresh", nil); rec.Code != http.StatusForbidden {
 		t.Errorf("RequireFresh without a check = %d, want 403", rec.Code)
 	}
+	if rec := ta.do(t, other, "POST", "/api/fresh-if", nil); rec.Code != http.StatusForbidden {
+		t.Errorf("RequireFreshIfPasskeys without a check = %d, want 403", rec.Code)
+	}
 
 	// A passkey check opens them up, for FreshFor.
 	b := ta.begin(t, other, "/api/passkeys/verify/begin")
@@ -506,6 +516,9 @@ func TestChangingPasskeysNeedsAFreshCheck(t *testing.T) {
 	}
 	if rec := ta.do(t, other, "POST", "/api/fresh", nil); rec.Code != http.StatusNoContent {
 		t.Errorf("RequireFresh after a check = %d, want 204", rec.Code)
+	}
+	if rec := ta.do(t, other, "POST", "/api/fresh-if", nil); rec.Code != http.StatusNoContent {
+		t.Errorf("RequireFreshIfPasskeys after a check = %d, want 204", rec.Code)
 	}
 	if rec := ta.register(t, other, newAuthenticator(t)); rec.Code != http.StatusCreated {
 		t.Errorf("second register after a check = %d, want 201", rec.Code)

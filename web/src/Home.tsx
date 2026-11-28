@@ -16,12 +16,14 @@ type Props = {
   refresh: () => Promise<void>;
   selected: number | null;
   onSelect: (id: number | null) => void;
+  // onSetUpAgents opens the Settings tab, where agents are added.
+  onSetUpAgents?: () => void;
 };
 
 // Home lists work by what needs you: agents waiting for input, finished work
 // to review, failed runs, then running agents. The chosen workspace opens
 // beside the list with its live terminal.
-export function Home({ list, repos, agents, api, refresh, selected, onSelect }: Props) {
+export function Home({ list, repos, agents, api, refresh, selected, onSelect, onSetUpAgents }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [showNew, setShowNew] = useState(false);
   const groups = groupForHome(list ?? []);
@@ -128,7 +130,14 @@ export function Home({ list, repos, agents, api, refresh, selected, onSelect }: 
             </header>
             {open.state !== "creating" && open.state !== "failed" && (
               // key resets the start form when you switch workspaces.
-              <AgentPanel key={open.id} ws={open} agents={agents} api={api} onChange={refresh} />
+              <AgentPanel
+                key={open.id}
+                ws={open}
+                agents={agents}
+                api={api}
+                onChange={refresh}
+                onSetUpAgents={onSetUpAgents}
+              />
             )}
             {open.state !== "creating" && open.state !== "failed" && (
               <>

@@ -22,10 +22,16 @@ export const binary = path.resolve(import.meta.dirname, "../../bin/tess");
 // startDaemon runs bin/tess on port with a fresh TESSALY_HOME, a config that
 // defines the agents the tests use, and a repo with one commit. extraConfig
 // goes at the top of config.toml. env adds to the daemon's environment.
+// With agents false, config.toml defines no agents, as on a new install.
 //
 // Update checks go to a closed port unless env sets TESSALY_UPDATE_URL, so
 // no test asks GitHub for releases.
-export async function startDaemon(port: number, extraConfig = "", env: Record<string, string> = {}): Promise<Daemon> {
+export async function startDaemon(
+  port: number,
+  extraConfig = "",
+  env: Record<string, string> = {},
+  agents = true,
+): Promise<Daemon> {
   if (!existsSync(binary)) throw new Error(`${binary} not found. Run "make build" first.`);
   const root = mkdtempSync(path.join(tmpdir(), "tess-e2e-"));
   const home = path.join(root, "home");
@@ -36,8 +42,10 @@ export async function startDaemon(port: number, extraConfig = "", env: Record<st
   writeFileSync(
     path.join(home, "config.toml"),
     extraConfig +
-      `[agents.echo]\ncommand = ["sh", "-c", "echo \\"task: $1\\"; exec cat", "echo-agent", "{prompt}"]\n` +
-      `resume = ["sh", "-c", "echo resumed; exec cat"]\n`,
+      (agents
+        ? `[agents.echo]\ncommand = ["sh", "-c", "echo \\"task: $1\\"; exec cat", "echo-agent", "{prompt}"]\n` +
+          `resume = ["sh", "-c", "echo resumed; exec cat"]\n`
+        : ""),
     { mode: 0o600 },
   );
 
