@@ -72,6 +72,7 @@ To set it up once:
 1. Create a GitHub App in the org settings, with no webhook, and these repository permissions: **Contents** read and write, **Pull requests** read and write, **Issues** read and write (for labels), **Workflows** read and write. Install it on `Tessaly-dev/tessaly` only.
 2. Create a `release-bot` environment in the repo settings, with deployment branches limited to `main`.
 3. In that environment, add the App's client ID as the variable `RELEASE_BOT_CLIENT_ID` and a private key as the secret `RELEASE_BOT_PRIVATE_KEY`.
+4. In the repo's `release branches` ruleset, add the App to the bypass list with **Always allow**. The ruleset's pull request and status check rules otherwise stop the bot from creating a new `release/*` branch. The bot only creates branches there, and every fix still reaches them through a reviewed backport pull request.
 
 Each workflow asks for a short-lived token with only the permissions it needs. The bot's tags still wait for approval in the `release` environment.
 
