@@ -2,10 +2,12 @@
 name: Release
 
 # Pushing a version tag such as v0.1.0 builds, signs and uploads a draft
-# release. Nothing else starts this workflow. See docs/wiki/Releasing.md.
+# release. The "Tag a release" workflow does the same from the Actions tab: it
+# tags main and starts this workflow on the tag. See docs/wiki/Releasing.md.
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 # Nothing by default. The release job asks for what it needs.
 permissions: {}
@@ -43,6 +45,7 @@ jobs:
       # unreviewed branch cannot ship.
       - name: Check the tag is on main
         run: |
+          [[ "$GITHUB_REF" == refs/tags/v* ]] || { echo "::error::Run this on a version tag."; exit 1; }
           git fetch --no-tags origin main
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main
 

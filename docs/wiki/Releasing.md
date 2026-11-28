@@ -22,17 +22,21 @@ There is no native Windows build. Windows users run the Linux build in WSL2.
 ## Cut a release
 
 1. Make sure `main` is green and holds everything for the release.
-2. Tag the commit on `main` and push the tag:
+2. Start the release, either way:
+   - From GitHub: on the Actions tab, open **Tag a release**, click **Run workflow**, keep the branch on `main`, enter the version such as `v0.1.0`, and run it. It tags the head of `main` and starts the Release workflow on that tag.
+   - From a terminal: tag the commit on `main` and push the tag.
 
-   ```sh
-   git switch main && git pull
-   git tag -a v0.1.0 -m "v0.1.0"
-   git push origin v0.1.0
-   ```
+     ```sh
+     git switch main && git pull
+     git tag -a v0.1.0 -m "v0.1.0"
+     git push origin v0.1.0
+     ```
 
-   A tag with a suffix, such as `v0.1.0-rc.1`, makes a pre-release.
-3. Wait for the Release workflow to finish. It stops if the tagged commit is not on `main`.
+   A version with a suffix, such as `v0.1.0-rc.1`, makes a pre-release.
+3. Approve the Release run when it waits on the `release` environment, then wait for it to finish. It stops if the tagged commit is not on `main`.
 4. Open the draft on the releases page, read the notes, then publish it.
+
+If you reject the approval, the tag stays. Delete it with `git push origin :refs/tags/v0.1.0` before you try the same version again.
 
 The image is public as soon as the workflow pushes it, because a draft release cannot hold it back. After the very first release, set the `tessaly` package to public in the org's package settings, since GHCR creates new packages as private.
 
@@ -64,7 +68,7 @@ The macOS binaries are not notarized by Apple, so the cask clears the quarantine
 
 ## How the workflow stays safe
 
-- It runs only on `v*` tags, and only for commits already on `main`.
+- It runs only on `v*` tags, and only for commits already on `main`. **Tag a release** runs only from `main`, accepts only a plain version such as `v0.1.0`, refuses a tag that exists, and passes the version through an environment variable, never straight into a script.
 - The workflow has no permissions by default. The release job gets `contents: write`, `packages: write`, `id-token: write` and `attestations: write`, and nothing else.
 - Every action is pinned to a full commit SHA, and GoReleaser to an exact version.
 - It uses no dependency caches, so a cache written by another workflow cannot reach a release.
