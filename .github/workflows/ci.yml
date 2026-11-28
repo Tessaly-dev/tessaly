@@ -97,6 +97,20 @@ jobs:
             echo "workflows=$workflows"; echo "build=$build"
           } | tee -a "$GITHUB_OUTPUT"
 
+  # Linux treats Repos.tsx and repos.ts as two files, macOS as one. Check
+  # every run so a clash cannot pass on Linux and break macOS clones.
+  names:
+    name: File names
+    needs: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: No paths that differ only in case
+        run: sh scripts/check_case.sh
+
   lint:
     name: Go lint
     needs: changes
@@ -197,9 +211,12 @@ jobs:
       - name: shellcheck
         if: needs.changes.outputs.scripts == 'true' && runner.os == 'Linux'
         run: shellcheck scripts/*.sh
-      - name: Install script tests
+      - name: Script tests
         if: needs.changes.outputs.scripts == 'true'
-        run: sh scripts/install_test.sh
+        run: |
+          sh scripts/install_test.sh
+          sh scripts/check_case_test.sh
+          sh scripts/check_tools_test.sh
 
   build:
     name: Build
@@ -257,7 +274,7 @@ jobs:
   # every job passed or was skipped.
   ci:
     name: CI result
-    needs: [changes, lint, ui, workflows, test, build]
+    needs: [changes, names, lint, ui, workflows, test, build]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 2

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useState, type FormEvent } from "react";
-import { prLabel, ship as shipApi, titleFromSlug } from "./ship";
+import { prLabel, ship as shipApi, titleFromSlug } from "./shipApi";
 import type { Check, ChecksSummary, Workspace } from "./workspaces";
 
 type Props = {

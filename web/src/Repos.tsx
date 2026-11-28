@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { reposApi, type Repo, type ReposApi } from "./repos";
+import { reposApi, type Repo, type ReposApi } from "./reposApi";
 
 const defaultApi = reposApi();
 

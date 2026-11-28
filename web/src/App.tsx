@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { authApi, type AuthApi } from "./api";
 import { fetchHealth, type Health } from "./health";
 import { Repos } from "./Repos";
-import { reposApi, type Repo, type ReposApi } from "./repos";
+import { reposApi, type Repo, type ReposApi } from "./reposApi";
 import { Board } from "./Board";
 import { Home } from "./Home";
 import { useWorkspaces } from "./useWorkspaces";
@@ -13,7 +13,7 @@ import { Passkeys, ResetNotice } from "./Passkeys";
 import { signedOutEvent } from "./http";
 import { passkeyApi, type LoginOptions, type PasskeyApi } from "./passkey";
 import { UpdateNotice, UpdateSettings } from "./Updates";
-import { updatesApi, type UpdateStatus, type UpdatesApi } from "./updates";
+import { updatesApi, type UpdateStatus, type UpdatesApi } from "./updatesApi";
 
 type HealthState =
   | { kind: "loading" }

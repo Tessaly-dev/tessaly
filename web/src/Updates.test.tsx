@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { UpdateNotice, UpdateSettings } from "./Updates";
-import type { UpdateStatus, UpdatesApi } from "./updates";
+import type { UpdateStatus, UpdatesApi } from "./updatesApi";
 
 afterEach(() => {
   cleanup();

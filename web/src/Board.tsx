@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { groupForBoard, reason } from "./attention";
-import type { Repo } from "./repos";
+import type { Repo } from "./reposApi";
 import type { Workspace } from "./workspaces";
 
 type Props = {

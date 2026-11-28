@@ -14,7 +14,7 @@ Thanks for helping. This guide covers how to set up, how to make a change, and t
 Requirements:
 
 - Go 1.27 or newer
-- Node 20 or newer and pnpm 10
+- Node 20 or newer and pnpm 10. pnpm comes with Node through Corepack: run `corepack enable` once.
 - git
 - `golangci-lint` v2, for `make lint`
 - Windows: develop inside WSL2 (Ubuntu or Debian). There is no native Windows build.
@@ -24,7 +24,7 @@ Steps:
 ```sh
 git clone https://github.com/tessaly-dev/tessaly.git
 cd tessaly
-make setup      # installs UI dependencies from the lockfile
+make setup      # checks for Go, Node and pnpm, then installs UI dependencies from the lockfile
 make test       # Go unit tests and UI unit tests
 make check      # lint, vet, type checks, tests and a build
 make dev        # builds the UI and runs the daemon on 127.0.0.1:7777
@@ -38,6 +38,7 @@ Platform rules:
 
 - Keep OS-specific code rare. When it is needed, use file suffixes (`_linux.go`, `_darwin.go`) behind one shared interface, not `runtime.GOOS` checks scattered through logic.
 - Use `filepath`, never string joins with `/`.
+- Never add two paths that differ only in letter case, such as `Repos.tsx` and `repos.ts`. macOS treats them as one file, and TypeScript imports leave out the extension, so they clash. Name API modules with an `Api` suffix (`reposApi.ts` next to `Repos.tsx`). `make lint` and CI run `scripts/check_case.sh` to catch this.
 - Never call `sh -c` or any shell with a command string. Use argv arrays.
 
 ## Project layout
@@ -58,7 +59,7 @@ Platform rules:
 | `internal/workspace` | Workspace life cycle: branch, worktree and the state table in `state.go` |
 | `internal/version` | Build version, set with `-ldflags` |
 | `web/` | React UI, embedded into the binary with `go:embed` from `web/dist` |
-| `scripts/` | `install.sh` for users, and its tests |
+| `scripts/` | `install.sh` for users, the `make setup` tool check, the file name case check, and their tests |
 | `.goreleaser.yaml` | Release builds, see [Releasing](docs/wiki/Releasing.md) |
 | `docs/` | Developer docs |
 | `docs/wiki/` | Developer pages published to the GitHub wiki |
@@ -71,7 +72,7 @@ Add a row here when you add a package.
 2. Branch from `main`: `feat/<short-name>`, `fix/<short-name>` or `docs/<short-name>`.
 3. Keep PRs small. One concern per PR. Under 400 changed lines is a good target.
 4. Write commits in the Conventional Commits style: `feat(server): add request logging`.
-5. Run `make check` before you push. CI runs the same checks, but only the ones your changes need: Go changes run Go lint and the Go tests on every OS, UI changes run the UI tests, `scripts/` changes run the install script tests, workflow changes run zizmor and actionlint, and any code or release config change runs the build, E2E tests and release snapshot. A change to the `Makefile` or `ci.yml` runs everything, and so does every push to `main`. Docs-only changes skip CI, and so do draft PRs until you mark them ready for review. The **CI result** check sums up each run.
+5. Run `make check` before you push. CI runs the same checks, but only the ones your changes need: Go changes run Go lint and the Go tests on every OS, UI changes run the UI tests, `scripts/` changes run the script tests, every run checks for file names that differ only in case, workflow changes run zizmor and actionlint, and any code or release config change runs the build, E2E tests and release snapshot. A change to the `Makefile` or `ci.yml` runs everything, and so does every push to `main`. Docs-only changes skip CI, and so do draft PRs until you mark them ready for review. The **CI result** check sums up each run.
 6. Fill in the PR template, including the security and docs items.
 
 ## Code style
