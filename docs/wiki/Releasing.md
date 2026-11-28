@@ -50,7 +50,7 @@ You need [GoReleaser](https://goreleaser.com/install/) v2.
 make snapshot
 ```
 
-This writes the archives and `checksums.txt` to `dist/` and builds the image, without signing, pushing or uploading anything. It needs Docker with buildx. CI runs the same snapshot on every pull request, so a broken release config fails before a tag.
+This writes the archives and `checksums.txt` to `dist/` and builds the image, without signing, pushing or uploading anything. It needs Docker with buildx. CI runs the same snapshot on every pull request that changes code or the release config, so a broken release config fails before a tag.
 
 ## Verify a release
 

@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 name: CI
 
-# Run only when code, build config or this workflow changes. Docs-only
-# changes (Markdown, docs/, templates) skip CI to save runner minutes.
+# Run only when code, build config or a workflow changes. Docs-only changes
+# (Markdown, docs/, templates) skip CI to save runner minutes. On a pull
+# request, the changes job then picks only the jobs the changed files need.
+# Pushes to main run everything.
 on:
   push:
     branches: [main]
@@ -47,12 +49,58 @@ env:
   GOVULNCHECK_VERSION: v1.10.0
   GORELEASER_VERSION: v2.20.3
   ZIZMOR_VERSION: 1.33.1
+  ACTIONLINT_VERSION: v1.7.12
 
 jobs:
-  lint:
-    name: Lint and UI tests
+  changes:
+    name: Pick jobs
     # Draft PRs skip CI. Marking the PR ready for review starts it.
     if: github.event_name == 'push' || !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # list the files a pull request changes
+    outputs:
+      go: ${{ steps.pick.outputs.go }}
+      ui: ${{ steps.pick.outputs.ui }}
+      scripts: ${{ steps.pick.outputs.scripts }}
+      workflows: ${{ steps.pick.outputs.workflows }}
+      build: ${{ steps.pick.outputs.build }}
+    steps:
+      # File names only feed grep, never a shell command, so a hostile name
+      # can only turn a job on.
+      - name: Pick jobs from the changed files
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then
+            for k in go ui scripts workflows build; do echo "$k=true" >>"$GITHUB_OUTPUT"; done
+            exit 0
+          fi
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename' >files.txt
+          has() { grep -Eq "$1" files.txt && echo true || echo false; }
+          # A change to the Makefile or to CI itself runs everything.
+          all=$(has '^(Makefile|\.github/workflows/ci\.yml)$')
+          go=$(has '(\.go|^go\.(mod|sum)|^\.golangci\.yml)$')
+          ui=$(grep -E '^web/' files.txt | grep -Evq '\.md$' && echo true || echo false)
+          scripts=$(has '^scripts/')
+          workflows=$(has '^\.github/workflows/')
+          release=$(has '^(\.goreleaser\.yaml|Dockerfile|\.github/workflows/release\.yml)$')
+          if [[ $all == true ]]; then go=true ui=true scripts=true workflows=true; fi
+          build=false
+          if [[ $go == true || $ui == true || $release == true ]]; then build=true; fi
+          {
+            echo "go=$go"; echo "ui=$ui"; echo "scripts=$scripts"
+            echo "workflows=$workflows"; echo "build=$build"
+          } | tee -a "$GITHUB_OUTPUT"
+
+  lint:
+    name: Go lint
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -68,14 +116,19 @@ jobs:
           version: ${{ env.GOLANGCI_LINT_VERSION }}
       - name: go vet
         run: go vet ./...
-      - name: shellcheck
-        run: shellcheck scripts/*.sh
-      # Checks the workflows for leaked credentials, template injection,
-      # unpinned actions and risky triggers.
-      - name: zizmor
-        run: pipx run "zizmor==${ZIZMOR_VERSION}" --offline .github/workflows
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@"${GOVULNCHECK_VERSION}" ./...
+
+  ui:
+    name: UI tests
+    needs: changes
+    if: needs.changes.outputs.ui == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: web/package.json
@@ -91,9 +144,32 @@ jobs:
           pnpm run typecheck
           pnpm test
 
+  workflows:
+    name: Workflow checks
+    needs: changes
+    if: needs.changes.outputs.workflows == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache: false
+      # zizmor checks for leaked credentials, template injection, unpinned
+      # actions and risky triggers. actionlint checks syntax and run scripts.
+      - name: zizmor
+        run: pipx run "zizmor==${ZIZMOR_VERSION}" --offline .github/workflows
+      - name: actionlint
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@"${ACTIONLINT_VERSION}"
+
   test:
     name: Go tests (${{ matrix.name }})
-    if: github.event_name == 'push' || !github.event.pull_request.draft
+    needs: changes
+    if: needs.changes.outputs.go == 'true' || needs.changes.outputs.scripts == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -116,13 +192,20 @@ jobs:
           check-latest: true
       # The UI is platform independent, so its tests run once in the lint job.
       - name: Go tests
+        if: needs.changes.outputs.go == 'true'
         run: go test -race ./...
+      - name: shellcheck
+        if: needs.changes.outputs.scripts == 'true' && runner.os == 'Linux'
+        run: shellcheck scripts/*.sh
       - name: Install script tests
+        if: needs.changes.outputs.scripts == 'true'
         run: sh scripts/install_test.sh
 
   build:
     name: Build
-    needs: [lint, test]
+    needs: [changes, lint, ui, test]
+    # Runs after the checks above pass or were skipped.
+    if: ${{ !failure() && !cancelled() && needs.changes.outputs.build == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -168,3 +251,19 @@ jobs:
           distribution: goreleaser
           version: ${{ env.GORELEASER_VERSION }}
           args: release --snapshot --clean --skip=sign,sbom
+
+  # One check that sums up the run, for branch protection. It passes when
+  # every job passed or was skipped.
+  ci:
+    name: CI result
+    needs: [changes, lint, ui, workflows, test, build]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Check the jobs
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          [[ " $RESULTS " != *" failure "* && " $RESULTS " != *" cancelled "* ]]

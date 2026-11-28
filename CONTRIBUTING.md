@@ -71,7 +71,7 @@ Add a row here when you add a package.
 2. Branch from `main`: `feat/<short-name>`, `fix/<short-name>` or `docs/<short-name>`.
 3. Keep PRs small. One concern per PR. Under 400 changed lines is a good target.
 4. Write commits in the Conventional Commits style: `feat(server): add request logging`.
-5. Run `make check` before you push. CI runs the same checks, but only when Go, UI, build or workflow files change. Docs-only changes skip CI, and so do draft PRs until you mark them ready for review.
+5. Run `make check` before you push. CI runs the same checks, but only the ones your changes need: Go changes run Go lint and the Go tests on every OS, UI changes run the UI tests, `scripts/` changes run the install script tests, workflow changes run zizmor and actionlint, and any code or release config change runs the build, E2E tests and release snapshot. A change to the `Makefile` or `ci.yml` runs everything, and so does every push to `main`. Docs-only changes skip CI, and so do draft PRs until you mark them ready for review. The **CI result** check sums up each run.
 6. Fill in the PR template, including the security and docs items.
 
 ## Code style
