@@ -23,7 +23,7 @@ There is no native Windows build. Windows users run the Linux build in WSL2.
 
 Releases come from a schedule, and each one waits for a maintainer to approve it.
 
-- **Every Monday**, if `main` has a `feat:` commit since the last minor release, the next minor release, such as `v0.2.0`, is tagged from the head of `main`. Its release branch, `release/0.2`, starts at the same commit.
+- **Every Monday**, if `main` has a `feat:` commit since the last minor release, the next minor release, such as `v0.2.0`, is tagged from the head of `main`. Its release branch, `release/0.2`, starts at the same commit. The first release branch also creates the `backport/beta` and `backport/stable` labels.
 - **Every day**, each supported line whose release branch has new commits since its last tag gets the next patch release, such as `v0.2.1`. A day with no fixes releases nothing.
 - **Two lines are supported**: the newest minor line is **beta**, and the one before it is **stable**. When `v0.3.0` ships, `0.3` becomes beta, `0.2` becomes stable and `0.1` gets no more releases. With only one line, it is both beta and stable.
 
@@ -40,8 +40,8 @@ For each release:
 Fixes always merge to `main` first, so `main` never misses one.
 
 1. Open the fix as a pull request against `main`, with a `fix:` title.
-2. Add a `backport/<line>` label for each line that needs it, such as `backport/0.2` for beta and `backport/0.1` for stable. The label is created with the release branch.
-3. When the pull request merges, or when you add the label to one that already merged, the **Backport** workflow cherry-picks its commit onto a new branch and opens a pull request against `release/<line>`. If the commit does not apply cleanly, it comments on the original pull request with the commands to do it by hand.
+2. Add `backport/beta` to release it on the beta line, `backport/stable` for the stable line, or both. The workflow finds the branch itself: beta is the newest `release/*` branch and stable the one before it, so the labels never change when a new minor ships. With only one line, both labels mean that line.
+3. When the pull request merges, or when you add the label to one that already merged, the **Backport** workflow cherry-picks its commit onto a new branch and opens a pull request against the release branch. If the commit does not apply cleanly, it comments on the original pull request with the commands to do it by hand.
 4. Review and merge the backport pull request. The next daily run releases it.
 
 The `release branches` ruleset requires a pull request and passing checks on every `release/*` branch, so nothing lands there without review.

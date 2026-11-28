@@ -138,9 +138,12 @@ jobs:
             branch)
               [[ "$name" =~ ^release/[0-9]+\.[0-9]+$ ]] || { echo "::error::Bad branch $name"; exit 1; }
               api git/refs -f ref="refs/heads/$name" -f sha="$sha" >/dev/null
-              # Label a fix with this to copy it onto the branch after it merges.
-              api labels -f name="backport/${name#release/}" -f color=fbca04 \
-                -f description="Copy this fix onto $name after it merges" >/dev/null || true
+              # The labels that copy a fix onto a release branch. They already
+              # exist after the first release branch, so errors are fine.
+              for channel in beta stable; do
+                api labels -f name="backport/$channel" -f color=fbca04 \
+                  -f description="Copy this fix onto the $channel release branch after it merges" >/dev/null 2>&1 || true
+              done
               echo "Created $name at $sha"
               ;;
             *) echo "::error::Unknown plan line: $kind"; exit 1 ;;

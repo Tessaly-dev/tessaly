@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 name: Backport
 
-# Label a pull request on main with backport/0.1 to copy its change onto the
-# release/0.1 branch. After the pull request merges, or when the label is
-# added to a merged one, this cherry-picks the merged commit onto a new
-# branch and opens a pull request against release/0.1. If the pick
-# conflicts, it comments on the original pull request instead.
+# Label a pull request on main with backport/beta or backport/stable to copy
+# its change onto that channel's release branch: beta is the newest
+# release/* branch and stable the one before it. After the pull request
+# merges, or when the label is added to a merged one, this cherry-picks the
+# merged commit onto a new branch and opens a pull request against the
+# release branch. If the pick conflicts, it comments on the original pull
+# request instead.
 on:
   # zizmor: ignore[dangerous-triggers] runs only for merged pull requests, and
   # never builds or runs their code. It only cherry-picks a commit already on main.
@@ -40,17 +42,17 @@ jobs:
           else
             labels=$(jq -r '.pull_request.labels[].name' "$GITHUB_EVENT_PATH")
           fi
-          lines=""
+          channels=""
           for label in $labels; do
-            [[ "$label" =~ ^backport/([0-9]+\.[0-9]+)$ ]] && lines="$lines ${BASH_REMATCH[1]}"
+            [[ "$label" == backport/beta || "$label" == backport/stable ]] && channels="$channels ${label#backport/}"
           done
-          echo "lines=${lines# }" >>"$GITHUB_OUTPUT"
-          [[ -n "$lines" ]] && echo "Backporting to:$lines" || echo "No backport labels."
+          echo "channels=${channels# }" >>"$GITHUB_OUTPUT"
+          [[ -n "$channels" ]] && echo "Backporting to:$channels" || echo "No backport labels."
 
       # The bot's token, unlike GITHUB_TOKEN, starts CI on the pull requests it
       # opens and can push branches whose workflow files differ from main.
       - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        if: steps.pick.outputs.lines != ''
+        if: steps.pick.outputs.channels != ''
         id: bot
         with:
           client-id: ${{ vars.RELEASE_BOT_CLIENT_ID }}
@@ -60,7 +62,7 @@ jobs:
           permission-pull-requests: write
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: steps.pick.outputs.lines != ''
+        if: steps.pick.outputs.channels != ''
         with:
           ref: main
           fetch-depth: 0
@@ -70,10 +72,10 @@ jobs:
           persist-credentials: true
 
       - name: Cherry-pick and open pull requests
-        if: steps.pick.outputs.lines != ''
+        if: steps.pick.outputs.channels != ''
         env:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
-          LINES: ${{ steps.pick.outputs.lines }}
+          CHANNELS: ${{ steps.pick.outputs.channels }}
           NUMBER: ${{ github.event.pull_request.number }}
           TITLE: ${{ github.event.pull_request.title }}
           SHA: ${{ github.event.pull_request.merge_commit_sha }}
@@ -81,13 +83,22 @@ jobs:
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::No merge commit."; exit 1; }
           git config user.name "tessaly-release[bot]"
           git config user.email "hello@tessaly.dev"
-          for line in $LINES; do
+          # Release lines, newest first: beta, then stable. With one line, it
+          # is both.
+          mapfile -t lines < <(git for-each-ref --format='%(refname:lstrip=4)' 'refs/remotes/origin/release/' |
+            grep -E '^[0-9]+\.[0-9]+$' | sort -t. -k1,1nr -k2,2nr)
+          if [[ ${#lines[@]} == 0 ]]; then
+            gh pr comment "$NUMBER" --body "There is no release branch yet, so there is nothing to backport to."
+            exit 0
+          fi
+          done_lines=" "
+          for channel in $CHANNELS; do
+            line=${lines[0]}
+            [[ "$channel" == stable && ${#lines[@]} -gt 1 ]] && line=${lines[1]}
+            [[ "$done_lines" == *" $line "* ]] && continue
+            done_lines="$done_lines$line "
             target=release/$line
             head=backport/$NUMBER-to-$line
-            if ! git rev-parse --verify -q "refs/remotes/origin/$target" >/dev/null; then
-              gh pr comment "$NUMBER" --body "There is no $target branch, so I could not backport this."
-              continue
-            fi
             if gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$head" >/dev/null 2>&1; then
               echo "$head already exists."; continue
             fi
