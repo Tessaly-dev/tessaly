@@ -22,7 +22,22 @@ type Config struct {
 	// "https://tess.example.com" behind a reverse proxy or a VPN name. Empty
 	// means only localhost. Read it with Public.
 	PublicURL string `toml:"public_url"`
+	// Updates says whether and how Tessaly looks for new releases.
+	Updates Updates `toml:"updates"`
 }
+
+// Updates is the [updates] table. Leaving it out means checks run, once a
+// day, on the stable channel.
+type Updates struct {
+	// Check is false to stop Tessaly from looking for new releases at all.
+	// The UI then cannot turn checks on. Nil means true.
+	Check *bool `toml:"check"`
+	// Channel is "stable", "beta" or "nightly". Empty means stable.
+	Channel string `toml:"channel"`
+}
+
+// Off reports whether config.toml turned update checks off.
+func (u Updates) Off() bool { return u.Check != nil && !*u.Check }
 
 // Public returns PublicURL parsed, or nil when it is empty. Load has
 // already checked it.
@@ -96,6 +111,9 @@ func Load(path string) (Config, error) {
 }
 
 func (c Config) validate() error {
+	if ch := c.Updates.Channel; ch != "" && ch != "stable" && ch != "beta" && ch != "nightly" {
+		return fmt.Errorf("updates.channel %q must be \"stable\", \"beta\" or \"nightly\"", ch)
+	}
 	if c.PublicURL != "" {
 		if _, err := ParsePublicURL(c.PublicURL); err != nil {
 			return err

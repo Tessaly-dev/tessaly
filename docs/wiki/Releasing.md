@@ -33,7 +33,7 @@ For each release:
 
 1. Approve the Release run when it waits on the `release` environment, or reject it to skip that release. If you reject it, delete the tag with `git push origin :refs/tags/v0.2.1`, so the next run can tag that version again.
 2. Open the draft on the releases page, read the notes, then publish it.
-3. Add the release to the site's changelog in `src/data/changelog.ts` in [Tessaly-dev/tessaly.dev](https://github.com/Tessaly-dev/tessaly.dev): new features with a link to their docs page, and fixes, in plain words. Leave out CI, build and test changes, which the GitHub notes already list.
+3. Add the release to the site's changelog in `src/data/changelog.ts` in [Tessaly-dev/tessaly.dev](https://github.com/Tessaly-dev/tessaly.dev): new features with a link to their docs page, and fixes, in plain words. Leave out CI, build and test changes, which the GitHub notes already list. The new version notice in Tessaly links to `tessaly.dev/changelog/#<tag>`, so add the entry when the release goes out. Which tag a channel offers comes from tag names alone, as [Updates](Updates) explains.
 
 ## Get a fix into a release
 

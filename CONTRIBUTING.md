@@ -116,7 +116,7 @@ cd web && pnpm exec playwright install chromium   # once
 make e2e                                          # builds bin/tess, then runs the specs
 ```
 
-Test agents are plain commands such as `sh` and `cat`, so the tests need no real agent CLI and no network. Give each spec file its own port. CI runs the specs on Linux in the Build job.
+Test agents are plain commands such as `sh` and `cat`, so the tests need no real agent CLI and no network. `daemon.ts` points the update check at a closed port, so no spec asks GitHub for releases. A spec that tests the check passes its own `TESSALY_UPDATE_URL` to a fake release list. `make e2e` builds `bin/tess` as version `v0.0.0-e2e`, because builds without a release version never check. Give each spec file its own port. CI runs the specs on Linux in the Build job.
 
 ## Security checklist for every PR
 

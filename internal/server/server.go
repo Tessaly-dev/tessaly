@@ -25,6 +25,7 @@ import (
 	"github.com/tessaly-dev/tessaly/internal/config"
 	"github.com/tessaly-dev/tessaly/internal/forge"
 	"github.com/tessaly-dev/tessaly/internal/store"
+	"github.com/tessaly-dev/tessaly/internal/updates"
 	"github.com/tessaly-dev/tessaly/internal/version"
 	"github.com/tessaly-dev/tessaly/internal/workspace"
 )
@@ -82,6 +83,8 @@ type Config struct {
 	Forge forge.Forge
 	// Checks keeps the CI status of pull requests.
 	Checks *checks.Watcher
+	// Updates looks for new Tessaly releases.
+	Updates *updates.Checker
 }
 
 // Handler returns the HTTP handler for cfg.
@@ -124,6 +127,9 @@ func Handler(cfg Config) http.Handler {
 	api.HandleFunc("POST /api/v1/workspaces/{id}/stop", agents.stop)
 	api.HandleFunc("GET /api/v1/workspaces/{id}/output", agents.output)
 	api.HandleFunc("GET /api/v1/workspaces/{id}/terminal", agents.terminal)
+	up := updateHandlers{checker: cfg.Updates}
+	api.HandleFunc("GET /api/v1/updates", up.status)
+	api.HandleFunc("PUT /api/v1/updates", up.set)
 	// Every other API path needs a session too, so unknown paths answer 401
 	// to callers who are not signed in, and 404 to those who are.
 	mux.Handle("/api/", cfg.Auth.Require(api))
