@@ -19,14 +19,19 @@ const list = JSON.stringify([
 ]);
 
 test.beforeAll(async () => {
-  releases = createServer((_req, res) => {
+  releases = createServer((req, res) => {
     requests++;
+    if (!req.url?.startsWith("/releases")) {
+      res.statusCode = 404;
+      res.end();
+      return;
+    }
     res.setHeader("Content-Type", "application/json");
     res.end(list);
   });
   await new Promise<void>((resolve) => releases.listen(0, "127.0.0.1", resolve));
   const { port } = releases.address() as AddressInfo;
-  daemon = await startDaemon(47_907, "", { TESSALY_UPDATE_URL: `http://127.0.0.1:${port}/releases` });
+  daemon = await startDaemon(47_907, "", { TESSALY_UPDATE_URL: `http://127.0.0.1:${port}` });
 });
 
 test.afterAll(async () => {

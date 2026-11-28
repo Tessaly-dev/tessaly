@@ -11,7 +11,9 @@ export function UpdateNotice({ status }: { status: UpdateStatus | null }) {
   return (
     <div role="status" className="notice update-notice">
       <p>
-        Tessaly {status.latest} is available. You run {status.current}.{" "}
+        {status.channel === "nightly"
+          ? `A new nightly build (${status.latest}) is available. You run ${status.current}.`
+          : `Tessaly ${status.latest} is available. You run ${status.current}.`}{" "}
         {changelog && (
           <a href={changelog} target="_blank" rel="noopener noreferrer">
             See what changed

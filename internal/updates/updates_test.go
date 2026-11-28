@@ -61,6 +61,12 @@ func (m *memSettings) SetUpdateCheck(_ context.Context, on bool) error {
 // releases serves a release list and counts requests.
 func releases(t *testing.T, body string) (*httptest.Server, *atomic.Int32) {
 	t.Helper()
+	return serve(t, "/releases", body)
+}
+
+// serve answers GET path with body and counts requests.
+func serve(t *testing.T, path, body string) (*httptest.Server, *atomic.Int32) {
+	t.Helper()
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
@@ -69,6 +75,10 @@ func releases(t *testing.T, body string) (*httptest.Server, *atomic.Int32) {
 		}
 		if ua := r.Header.Get("User-Agent"); ua != "tessaly" {
 			t.Errorf("User-Agent = %q, want tessaly", ua)
+		}
+		if r.URL.Path != path {
+			http.NotFound(w, r)
+			return
 		}
 		_, _ = w.Write([]byte(body))
 	}))
@@ -226,6 +236,63 @@ func TestURLFromEnv(t *testing.T) {
 		}
 		if err != nil || got != tt.want {
 			t.Errorf("URLFromEnv(%q) = %q, %v; want %q", tt.value, got, err, tt.want)
+		}
+	}
+}
+
+const nightlyRef = `{"ref": "refs/tags/nightly", "object": {"sha": "abc1234def5678abc1234def5678abc1234def56", "type": "commit"}}`
+
+func TestNightly(t *testing.T) {
+	srv, _ := serve(t, "/git/ref/tags/nightly", nightlyRef)
+	tests := []struct {
+		current   string
+		available bool
+	}{
+		{"v0.0.0-nightly.20261128.abc1234", false},
+		{"v0.0.0-nightly.20261128.abc1234def5678", false},
+		{"v0.0.0-nightly.20261127.0123456", true},
+		// A release build on the nightly channel moves to nightly.
+		{"v0.1.0", true},
+	}
+	for _, tt := range tests {
+		c := New(Options{Current: tt.current, Channel: Nightly, URL: srv.URL, Settings: &memSettings{}})
+		if err := c.check(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		s := c.Status(context.Background())
+		if s.Latest != "abc1234" || s.Available != tt.available {
+			t.Errorf("%s: Status() = %+v, want latest abc1234, available %v", tt.current, s, tt.available)
+		}
+		if tt.available && s.ChangelogURL != NightlyURL {
+			t.Errorf("%s: link = %q, want %q", tt.current, s.ChangelogURL, NightlyURL)
+		}
+	}
+}
+
+func TestNightlyRejectsOddCommit(t *testing.T) {
+	for _, body := range []string{`{"object": {"sha": "../../evil"}}`, `{"object": {}}`, `[]`} {
+		srv, _ := serve(t, "/git/ref/tags/nightly", body)
+		c := New(Options{Current: "v0.1.0", Channel: Nightly, URL: srv.URL, Settings: &memSettings{}})
+		if err := c.check(context.Background()); err == nil {
+			t.Errorf("check(%s) = nil, want an error", body)
+		}
+		if s := c.Status(context.Background()); s.Available || s.Latest != "" {
+			t.Errorf("check(%s): Status() = %+v, want nothing found", body, s)
+		}
+	}
+}
+
+func TestNightlyCommit(t *testing.T) {
+	for v, want := range map[string]string{
+		"v0.0.0-nightly.20261128.abc1234": "abc1234",
+		"v0.1.0":                          "",
+		"v0.1.0-rc.1":                     "",
+		"v0.0.0-nightly.20261128":         "",
+		"v0.0.0-nightly.20261128.XYZ":     "",
+		"dev":                             "",
+	} {
+		if got := nightlyCommit(v); got != want {
+			t.Errorf("nightlyCommit(%q) = %q, want %q", v, got, want)
 		}
 	}
 }

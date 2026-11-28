@@ -48,6 +48,17 @@ describe("UpdateNotice", () => {
     expect(screen.getByRole("status").textContent).toContain("v0.2.1");
   });
 
+  it("names a nightly build by its commit and links to the nightly release", () => {
+    render(
+      <UpdateNotice
+        status={{ ...newer, channel: "nightly", current: "v0.0.0-nightly.20261127.0123456", latest: "abc1234",
+          changelogUrl: "https://github.com/Tessaly-dev/tessaly/releases/tag/nightly" }}
+      />,
+    );
+    expect(screen.getByRole("status").textContent).toContain("A new nightly build (abc1234) is available.");
+    expect(screen.getByRole("link").getAttribute("href")).toBe("https://github.com/Tessaly-dev/tessaly/releases/tag/nightly");
+  });
+
   it("drops a link that does not point at the changelog", () => {
     render(<UpdateNotice status={{ ...newer, changelogUrl: "https://evil.example/changelog/" }} />);
     expect(screen.getByRole("status")).toBeTruthy();

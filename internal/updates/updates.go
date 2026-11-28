@@ -15,18 +15,25 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
+	"strings"
 	"sync"
 	"time"
 
 	"golang.org/x/mod/semver"
 )
 
-// DefaultURL lists Tessaly's releases, newest first.
-const DefaultURL = "https://api.github.com/repos/Tessaly-dev/tessaly/releases?per_page=100"
+// DefaultURL is Tessaly's repo in the GitHub API. The checker reads
+// /releases for stable and beta, and /git/ref/tags/nightly for nightly.
+const DefaultURL = "https://api.github.com/repos/Tessaly-dev/tessaly"
 
-// URLEnv moves the release list, for tests. It must be https, or http on
+// URLEnv moves the API base, for tests. It must be https, or http on
 // 127.0.0.1 or localhost.
 const URLEnv = "TESSALY_UPDATE_URL"
+
+// NightlyURL is the rolling nightly pre-release. Nightly users get this link
+// instead of the changelog.
+const NightlyURL = "https://github.com/Tessaly-dev/tessaly/releases/tag/nightly"
 
 // ChangelogURL is the public changelog. Each release has an anchor named
 // after its tag, such as #v0.2.0. The link never comes from the release list.
@@ -37,9 +44,11 @@ const DefaultEvery = 24 * time.Hour
 
 // Channels Tessaly knows. Beta is the newest minor line, such as 0.3.x.
 // Stable is the newest release of the line before it, such as 0.2.x.
+// Nightly is the build of main from the nightly tag.
 const (
-	Stable = "stable"
-	Beta   = "beta"
+	Stable  = "stable"
+	Beta    = "beta"
+	Nightly = "nightly"
 )
 
 // maxBody caps the release list the checker reads.
@@ -64,7 +73,7 @@ type Options struct {
 	Channel string
 	// Off is true when config.toml says check = false.
 	Off bool
-	// URL is the release list. Empty means DefaultURL.
+	// URL is the GitHub API base for the repo. Empty means DefaultURL.
 	URL string
 	// Client makes the request. Nil means a client with a 15 second timeout.
 	Client *http.Client
@@ -82,11 +91,13 @@ type Status struct {
 	Locked  bool   `json:"locked"`
 	Channel string `json:"channel"`
 	Current string `json:"current"`
-	// Latest is the newest release on the channel, once a check worked.
+	// Latest is the newest release on the channel, once a check worked. On
+	// nightly it is the short commit of the newest nightly build.
 	Latest string `json:"latest"`
 	// Available is true when Latest is newer than Current.
 	Available bool `json:"available"`
-	// ChangelogURL links to Latest in the changelog, when Available.
+	// ChangelogURL links to Latest in the changelog when Available, or to
+	// the nightly release on nightly.
 	ChangelogURL string `json:"changelogUrl"`
 }
 
@@ -167,7 +178,19 @@ func (c *Checker) Status(ctx context.Context) Status {
 	c.mu.Lock()
 	s.Latest = c.latest
 	c.mu.Unlock()
-	if s.Latest != "" && semver.Compare(s.Latest, s.Current) > 0 {
+	if s.Latest == "" {
+		return s
+	}
+	if s.Channel == Nightly {
+		// Both are short forms of a commit, so either can be the longer one.
+		own := nightlyCommit(s.Current)
+		s.Available = own == "" || !(strings.HasPrefix(own, s.Latest) || strings.HasPrefix(s.Latest, own))
+		if s.Available {
+			s.ChangelogURL = NightlyURL
+		}
+		return s
+	}
+	if semver.Compare(s.Latest, s.Current) > 0 {
 		s.Available = true
 		s.ChangelogURL = ChangelogURL + "#" + s.Latest
 	}
@@ -206,9 +229,27 @@ type release struct {
 	Draft   bool   `json:"draft"`
 }
 
-// check fetches the release list and keeps the newest tag on the channel.
+// check asks GitHub for the newest release on the channel and keeps it.
 func (c *Checker) check(ctx context.Context) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.opts.URL, nil)
+	var latest string
+	var err error
+	if c.opts.Channel == Nightly {
+		latest, err = c.nightly(ctx)
+	} else {
+		latest, err = c.release(ctx)
+	}
+	if err != nil || latest == "" {
+		return err
+	}
+	c.mu.Lock()
+	c.latest = latest
+	c.mu.Unlock()
+	return nil
+}
+
+// get fetches path under the API base and decodes the JSON reply into v.
+func (c *Checker) get(ctx context.Context, path string, v any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.opts.URL+path, nil)
 	if err != nil {
 		return err
 	}
@@ -221,11 +262,19 @@ func (c *Checker) check(ctx context.Context) error {
 	}
 	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("release list: %s", res.Status)
+		return fmt.Errorf("%s: %s", path, res.Status)
 	}
+	if err := json.NewDecoder(io.LimitReader(res.Body, maxBody)).Decode(v); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	return nil
+}
+
+// release returns the newest tag on the stable or beta channel.
+func (c *Checker) release(ctx context.Context) (string, error) {
 	var list []release
-	if err := json.NewDecoder(io.LimitReader(res.Body, maxBody)).Decode(&list); err != nil {
-		return fmt.Errorf("release list: %w", err)
+	if err := c.get(ctx, "/releases?per_page=100", &list); err != nil {
+		return "", err
 	}
 	tags := make([]string, 0, len(list))
 	for _, r := range list {
@@ -233,14 +282,37 @@ func (c *Checker) check(ctx context.Context) error {
 			tags = append(tags, r.TagName)
 		}
 	}
-	latest := Pick(tags, c.opts.Channel)
-	if latest == "" {
-		return nil
+	return Pick(tags, c.opts.Channel), nil
+}
+
+var commitRE = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
+// nightly returns the short commit the nightly tag points at.
+func (c *Checker) nightly(ctx context.Context) (string, error) {
+	var ref struct {
+		Object struct {
+			SHA string `json:"sha"`
+		} `json:"object"`
 	}
-	c.mu.Lock()
-	c.latest = latest
-	c.mu.Unlock()
-	return nil
+	if err := c.get(ctx, "/git/ref/tags/nightly", &ref); err != nil {
+		return "", err
+	}
+	if !commitRE.MatchString(ref.Object.SHA) {
+		return "", fmt.Errorf("nightly tag: odd commit %q", ref.Object.SHA)
+	}
+	return ref.Object.SHA[:7], nil
+}
+
+var shortCommitRE = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
+
+// nightlyCommit returns the commit in a nightly version such as
+// v0.0.0-nightly.20261128.abc1234, or "" for any other version.
+func nightlyCommit(version string) string {
+	parts := strings.Split(strings.TrimPrefix(semver.Prerelease(version), "-"), ".")
+	if len(parts) != 3 || parts[0] != Nightly || !shortCommitRE.MatchString(parts[2]) {
+		return ""
+	}
+	return parts[2]
 }
 
 // Pick returns the newest tag on channel, or "". It only counts plain

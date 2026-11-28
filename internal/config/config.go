@@ -32,7 +32,7 @@ type Updates struct {
 	// Check is false to stop Tessaly from looking for new releases at all.
 	// The UI then cannot turn checks on. Nil means true.
 	Check *bool `toml:"check"`
-	// Channel is "stable" or "beta". Empty means stable.
+	// Channel is "stable", "beta" or "nightly". Empty means stable.
 	Channel string `toml:"channel"`
 }
 
@@ -111,8 +111,8 @@ func Load(path string) (Config, error) {
 }
 
 func (c Config) validate() error {
-	if ch := c.Updates.Channel; ch != "" && ch != "stable" && ch != "beta" {
-		return fmt.Errorf("updates.channel %q must be \"stable\" or \"beta\"", ch)
+	if ch := c.Updates.Channel; ch != "" && ch != "stable" && ch != "beta" && ch != "nightly" {
+		return fmt.Errorf("updates.channel %q must be \"stable\", \"beta\" or \"nightly\"", ch)
 	}
 	if c.PublicURL != "" {
 		if _, err := ParsePublicURL(c.PublicURL); err != nil {

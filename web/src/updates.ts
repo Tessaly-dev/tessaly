@@ -57,9 +57,14 @@ export function dismissVersion(version: string): void {
   }
 }
 
-// safeChangelog returns url only when it points at the tessaly.dev changelog.
-// The daemon builds the link itself, and this check keeps it that way.
+// nightlyRelease is the rolling nightly pre-release on GitHub.
+export const nightlyRelease = "https://github.com/Tessaly-dev/tessaly/releases/tag/nightly";
+
+// safeChangelog returns url only when it points at the tessaly.dev changelog
+// or the nightly release. The daemon builds the link itself, and this check
+// keeps it that way.
 export function safeChangelog(url: string): string | null {
+  if (url === nightlyRelease) return url;
   try {
     const u = new URL(url);
     return u.protocol === "https:" && u.host === "tessaly.dev" && u.pathname === "/changelog/" ? u.href : null;

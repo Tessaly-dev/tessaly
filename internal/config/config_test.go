@@ -62,7 +62,7 @@ func TestLoadRejects(t *testing.T) {
 		{"writable by group", "", 0o620, "other users can change it"},
 		{"bad toml", "agents = [", 0o600, "read"},
 		{"unknown key", "[agents.x]\ncommand = [\"x\"]\nshell = true\n", 0o600, "unknown setting"},
-		{"bad update channel", "[updates]\nchannel = \"nightly\"\n", 0o600, "updates.channel"},
+		{"bad update channel", "[updates]\nchannel = \"weekly\"\n", 0o600, "updates.channel"},
 		{"string update check", "[updates]\ncheck = \"no\"\n", 0o600, "read"},
 		{"bad agent name", "[agents.\"My Agent\"]\ncommand = [\"x\"]\n", 0o600, "agent name"},
 		{"empty command", "[agents.x]\ncommand = []\n", 0o600, "needs a command"},
@@ -123,6 +123,10 @@ func TestLoadUpdates(t *testing.T) {
 	}
 	if !cfg.Updates.Off() || cfg.Updates.Channel != "beta" {
 		t.Errorf("updates = %+v, want off on beta", cfg.Updates)
+	}
+	cfg, err = Load(writeConfig(t, "[updates]\nchannel = \"nightly\"\n", 0o600))
+	if err != nil || cfg.Updates.Channel != "nightly" {
+		t.Errorf("nightly gives %+v, %v", cfg.Updates, err)
 	}
 	cfg, err = Load(writeConfig(t, "[updates]\ncheck = true\n", 0o600))
 	if err != nil || cfg.Updates.Off() {
