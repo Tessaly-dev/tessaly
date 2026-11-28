@@ -2,8 +2,12 @@
 name: Tag a release
 
 # "Run workflow" on the Actions tab, from main, with a version such as v0.1.0.
-# It tags the head of main and starts the Release workflow on that tag, so the
-# release runs exactly as if the tag had been pushed by hand.
+# It tags a commit on main, by default its head, and starts the Release
+# workflow on that tag, so the release runs exactly as if the tag had been
+# pushed by hand. To promote a release candidate you tested, set "commit" to
+# its tag, such as v0.1.0-rc.1: the new version lands on the same commit.
+# The commit must be on main or on a release/* branch, where fixes for a
+# release candidate go. See docs/wiki/Releasing.md.
 on:
   workflow_dispatch:
     inputs:
@@ -11,6 +15,11 @@ on:
         description: "Version to release, such as v0.1.0 or v0.2.0-rc.1"
         required: true
         type: string
+      commit:
+        description: "Commit to release: a version tag such as v0.1.0-rc.1, or a full commit SHA on main or a release/* branch. Empty means the head of main."
+        required: false
+        type: string
+        default: ""
 
 permissions: {}
 
@@ -20,22 +29,62 @@ concurrency:
 
 jobs:
   tag:
-    name: Tag main and start the release
+    name: Tag a commit on main and start the release
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: write # create the tag
       actions: write  # start the Release workflow
     steps:
-      # The version goes through env, never straight into the script, and must
-      # be a plain version, so it cannot change the command.
+      # The inputs go through env, never straight into the script, and must be
+      # a plain version or a full SHA, so they cannot change a command.
       - name: Check the input
         env:
           VERSION: ${{ inputs.version }}
+          COMMIT: ${{ inputs.commit }}
         run: |
+          version_re='^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'
           [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "::error::Run this from main."; exit 1; }
-          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] ||
+          [[ "$VERSION" =~ $version_re ]] ||
             { echo "::error::Version must look like v0.1.0 or v0.1.0-rc.1."; exit 1; }
+          [[ -z "$COMMIT" || "$COMMIT" =~ $version_re || "$COMMIT" =~ ^[0-9a-f]{40}$ ]] ||
+            { echo "::error::Commit must be empty, a version tag such as v0.1.0-rc.1, or a full 40-character SHA."; exit 1; }
+
+      # Turn the input into a commit SHA, then make sure main or a release/*
+      # branch contains it, so only reviewed code can be released.
+      - name: Find the commit
+        env:
+          COMMIT: ${{ inputs.commit }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          api() { gh api "repos/$GITHUB_REPOSITORY/$1" --jq "$2"; }
+          if [[ -z "$COMMIT" ]]; then
+            sha=$GITHUB_SHA
+          elif [[ "$COMMIT" == v* ]]; then
+            read -r type sha < <(api "git/ref/tags/$COMMIT" '"\(.object.type) \(.object.sha)"') ||
+              { echo "::error::Tag $COMMIT does not exist."; exit 1; }
+            # An annotated tag points at a tag object, which points at the commit.
+            if [[ "$type" == tag ]]; then
+              read -r type sha < <(api "git/tags/$sha" '"\(.object.type) \(.object.sha)"')
+            fi
+            [[ "$type" == commit ]] || { echo "::error::Tag $COMMIT does not point at a commit."; exit 1; }
+          else
+            sha=$(api "commits/$COMMIT" .sha) || { echo "::error::Commit $COMMIT does not exist."; exit 1; }
+          fi
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Could not resolve $COMMIT."; exit 1; }
+          # "behind" or "identical" means the branch already contains the commit.
+          on_branch() {
+            local status
+            status=$(api "compare/$1...$sha" .status) && [[ "$status" == behind || "$status" == identical ]]
+          }
+          found=""
+          for branch in main $(api "git/matching-refs/heads/release/" '.[].ref | ltrimstr("refs/heads/")'); do
+            [[ "$branch" =~ ^(main|release/[0-9A-Za-z._-]+)$ ]] || continue
+            if on_branch "$branch"; then found=$branch; break; fi
+          done
+          [[ -n "$found" ]] || { echo "::error::Commit $sha is not on main or a release/* branch."; exit 1; }
+          echo "Releasing $sha from $found"
+          echo "SHA=$sha" >>"$GITHUB_ENV"
 
       - name: Create the tag
         env:
@@ -45,11 +94,11 @@ jobs:
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" >/dev/null 2>&1; then
             echo "::error::Tag $VERSION already exists."; exit 1
           fi
-          # An annotated tag on the exact commit this run started from.
+          # An annotated tag on the commit found above.
           tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/tags" \
-            -f tag="$VERSION" -f message="$VERSION" -f object="$GITHUB_SHA" -f type=commit --jq .sha)
+            -f tag="$VERSION" -f message="$VERSION" -f object="$SHA" -f type=commit --jq .sha)
           gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$VERSION" -f sha="$tag_sha" >/dev/null
-          echo "Tagged $GITHUB_SHA as $VERSION"
+          echo "Tagged $SHA as $VERSION"
 
       # A tag created with GITHUB_TOKEN does not start workflows by itself, so
       # start the Release workflow on the new tag directly.
