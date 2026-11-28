@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useState } from "react";
-import { dismissedVersion, dismissVersion, safeChangelog, type UpdateStatus, type UpdatesApi } from "./updates";
+import { dismissedVersion, dismissVersion, safeChangelog, type UpdateStatus, type UpdatesApi } from "./updatesApi";
 
 // UpdateNotice says a newer release exists. It never blocks anything: it
 // sits above the tabs until dismissed for that version.

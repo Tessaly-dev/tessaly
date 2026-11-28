@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
-import { safeChangelog, updatesApi } from "./updates";
+import { safeChangelog, updatesApi } from "./updatesApi";
 
 describe("updatesApi", () => {
   it("reads the status and sends the switch", async () => {

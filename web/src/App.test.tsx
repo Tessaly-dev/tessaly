@@ -3,10 +3,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { App } from "./App";
 import type { AuthApi } from "./api";
-import type { ReposApi } from "./repos";
+import type { ReposApi } from "./reposApi";
 import type { WorkspacesApi } from "./workspaces";
 import type { LoginOptions, PasskeyApi } from "./passkey";
-import type { UpdatesApi } from "./updates";
+import type { UpdatesApi } from "./updatesApi";
 
 afterEach(cleanup);
 

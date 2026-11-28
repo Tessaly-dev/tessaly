@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it, vi } from "vitest";
-import { reposApi } from "./repos";
+import { reposApi } from "./reposApi";
 
 function reply(status: number, body: unknown): typeof fetch {
   return vi.fn(async () => new Response(body === undefined ? null : JSON.stringify(body), { status })) as unknown as typeof fetch;

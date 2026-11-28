@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useState, type FormEvent } from "react";
-import type { Repo } from "./repos";
+import type { Repo } from "./reposApi";
 import { slugify, type Workspace, type WorkspacesApi } from "./workspaces";
 
 type Props = {

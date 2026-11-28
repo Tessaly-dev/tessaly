@@ -5,7 +5,7 @@ import { Changes } from "./Changes";
 import { groupForHome, reason } from "./attention";
 import { NewWorkspace } from "./NewWorkspace";
 import { Ship } from "./Ship";
-import type { Repo } from "./repos";
+import type { Repo } from "./reposApi";
 import type { Agent, Workspace, WorkspacesApi } from "./workspaces";
 
 type Props = {

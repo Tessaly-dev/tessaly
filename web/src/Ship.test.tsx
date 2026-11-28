@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Ship } from "./Ship";
-import { prLabel, ship, titleFromSlug } from "./ship";
+import { prLabel, ship, titleFromSlug } from "./shipApi";
 import type { Workspace } from "./workspaces";
 
 afterEach(cleanup);
