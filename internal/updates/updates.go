@@ -127,7 +127,8 @@ func URLFromEnv() (string, error) {
 		return "", fmt.Errorf("%s %q is not a URL", URLEnv, raw)
 	}
 	local := u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost"
-	if u.Scheme != "https" && !(u.Scheme == "http" && local) {
+	allowed := u.Scheme == "https" || (u.Scheme == "http" && local)
+	if !allowed {
 		return "", fmt.Errorf("%s must use https, or http on 127.0.0.1", URLEnv)
 	}
 	return raw, nil
