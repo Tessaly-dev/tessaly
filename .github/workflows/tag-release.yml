@@ -1,22 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 name: Tag a release
 
-# "Run workflow" on the Actions tab, from main, with a version such as v0.1.0.
-# It tags a commit on main, by default its head, and starts the Release
-# workflow on that tag, so the release runs exactly as if the tag had been
-# pushed by hand. To promote a release candidate you tested, set "commit" to
-# its tag, such as v0.1.0-rc.1: the new version lands on the same commit.
-# The commit must be on main or on a release/* branch, where fixes for a
-# release candidate go. See docs/wiki/Releasing.md.
+# Every day at 06:00 UTC this tags the next patch release of each supported
+# line whose release/* branch has new fixes, and on Mondays the next minor
+# release from main when main has a "feat:" commit since the last minor.
+# tools/releaseplan decides what to tag. Each tag starts the Release workflow,
+# which waits for a maintainer's approval in the release environment, so
+# nothing ships without that approval.
+#
+# "Run workflow" on the Actions tab does the same now, or tags one version
+# by hand: enter the version, and optionally the commit to tag.
+# See docs/wiki/Releasing.md.
 on:
+  schedule:
+    - cron: "0 6 * * *"
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to release, such as v0.1.0 or v0.2.0-rc.1"
-        required: true
+        description: "Version to tag, such as v0.2.0. Empty runs today's schedule."
+        required: false
         type: string
+        default: ""
       commit:
-        description: "Commit to release: a version tag such as v0.1.0-rc.1, or a full commit SHA on main or a release/* branch. Empty means the head of main."
+        description: "Commit to tag: a full SHA on main or a release/* branch. Empty means the head of main."
         required: false
         type: string
         default: ""
@@ -29,12 +35,14 @@ concurrency:
 
 jobs:
   tag:
-    name: Tag a commit on main and start the release
+    name: Tag releases
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
+    # Holds the release bot's key. Limit it to the main branch in the repo
+    # settings, so only reviewed workflow code can use it.
+    environment: release-bot
     permissions:
-      contents: write # create the tag
-      actions: write  # start the Release workflow
+      contents: read
     steps:
       # The inputs go through env, never straight into the script, and must be
       # a plain version or a full SHA, so they cannot change a command.
@@ -43,75 +51,101 @@ jobs:
           VERSION: ${{ inputs.version }}
           COMMIT: ${{ inputs.commit }}
         run: |
-          version_re='^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'
+          version_re='^v[0-9]+\.[0-9]+\.[0-9]+$'
           [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "::error::Run this from main."; exit 1; }
-          [[ "$VERSION" =~ $version_re ]] ||
-            { echo "::error::Version must look like v0.1.0 or v0.1.0-rc.1."; exit 1; }
-          [[ -z "$COMMIT" || "$COMMIT" =~ $version_re || "$COMMIT" =~ ^[0-9a-f]{40}$ ]] ||
-            { echo "::error::Commit must be empty, a version tag such as v0.1.0-rc.1, or a full 40-character SHA."; exit 1; }
+          [[ -z "$VERSION" || "$VERSION" =~ $version_re ]] ||
+            { echo "::error::Version must look like v0.1.0."; exit 1; }
+          [[ -z "$COMMIT" || ( -n "$VERSION" && "$COMMIT" =~ ^[0-9a-f]{40}$ ) ]] ||
+            { echo "::error::Commit needs a version, and must be a full 40-character SHA."; exit 1; }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The plan reads every tag and release branch.
+          fetch-depth: 0
+          persist-credentials: false
+      # No cache, so another workflow's cache cannot change the plan.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: inputs.version == ''
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Plan today's releases
+        if: inputs.version == ''
+        run: |
+          monday=false
+          [[ "$(date -u +%u)" == 1 ]] && monday=true
+          go run ./tools/releaseplan -monday="$monday" | tee plan.txt
 
       # Turn the input into a commit SHA, then make sure main or a release/*
       # branch contains it, so only reviewed code can be released.
-      - name: Find the commit
+      - name: Plan the version you entered
+        if: inputs.version != ''
         env:
-          COMMIT: ${{ inputs.commit }}
           VERSION: ${{ inputs.version }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COMMIT: ${{ inputs.commit }}
         run: |
-          api() { gh api "repos/$GITHUB_REPOSITORY/$1" --jq "$2"; }
-          if [[ -z "$COMMIT" ]]; then
-            sha=$GITHUB_SHA
-          elif [[ "$COMMIT" == v* ]]; then
-            read -r type sha < <(api "git/ref/tags/$COMMIT" '"\(.object.type) \(.object.sha)"') ||
-              { echo "::error::Tag $COMMIT does not exist."; exit 1; }
-            # An annotated tag points at a tag object, which points at the commit.
-            if [[ "$type" == tag ]]; then
-              read -r type sha < <(api "git/tags/$sha" '"\(.object.type) \(.object.sha)"')
-            fi
-            [[ "$type" == commit ]] || { echo "::error::Tag $COMMIT does not point at a commit."; exit 1; }
-          else
-            sha=$(api "commits/$COMMIT" .sha) || { echo "::error::Commit $COMMIT does not exist."; exit 1; }
-          fi
-          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Could not resolve $COMMIT."; exit 1; }
-          # "behind" or "identical" means the branch already contains the commit.
-          on_branch() {
-            local status
-            status=$(api "compare/$1...$sha" .status) && [[ "$status" == behind || "$status" == identical ]]
-          }
+          sha=$(git rev-parse --verify "${COMMIT:-refs/remotes/origin/main}^{commit}") ||
+            { echo "::error::Cannot find $COMMIT."; exit 1; }
           found=""
-          for branch in main $(api "git/matching-refs/heads/release/" '.[].ref | ltrimstr("refs/heads/")'); do
-            [[ "$branch" =~ ^(main|release/[0-9A-Za-z._-]+)$ ]] || continue
-            if on_branch "$branch"; then found=$branch; break; fi
+          for branch in $(git for-each-ref --format='%(refname)' refs/remotes/origin/main 'refs/remotes/origin/release/*'); do
+            if git merge-base --is-ancestor "$sha" "$branch"; then found=${branch#refs/remotes/origin/}; break; fi
           done
           [[ -n "$found" ]] || { echo "::error::Commit $sha is not on main or a release/* branch."; exit 1; }
-          # GitHub refuses to let this workflow's token create a ref on a commit
-          # whose workflow files differ from main's, so stop with a clear message.
-          changed=$(api "compare/$sha...$GITHUB_SHA" '[.files[].filename | select(startswith(".github/workflows/"))] | length')
-          if [[ "$changed" != 0 ]]; then
-            echo "::error::Workflow files changed on main since $sha, so GitHub will not let this workflow tag it. Push the tag from a terminal instead: git tag -a $VERSION -m $VERSION $sha && git push origin $VERSION"
-            exit 1
+          echo "tag $VERSION $sha" | tee plan.txt
+          # A new minor gets its release branch.
+          if [[ "$VERSION" =~ ^v([0-9]+\.[0-9]+)\.0$ ]] &&
+            ! git rev-parse --verify -q "refs/remotes/origin/release/${BASH_REMATCH[1]}" >/dev/null; then
+            echo "branch release/${BASH_REMATCH[1]} $sha" | tee -a plan.txt
           fi
-          echo "Releasing $sha from $found"
-          echo "SHA=$sha" >>"$GITHUB_ENV"
 
-      - name: Create the tag
-        env:
-          VERSION: ${{ inputs.version }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Check there is work to do
+        id: plan
         run: |
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" >/dev/null 2>&1; then
-            echo "::error::Tag $VERSION already exists."; exit 1
-          fi
-          # An annotated tag on the commit found above.
-          tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/tags" \
-            -f tag="$VERSION" -f message="$VERSION" -f object="$SHA" -f type=commit --jq .sha)
-          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$VERSION" -f sha="$tag_sha" >/dev/null
-          echo "Tagged $SHA as $VERSION"
+          if [[ -s plan.txt ]]; then echo "work=true" >>"$GITHUB_OUTPUT"; else echo "Nothing to release today."; fi
 
-      # A tag created with GITHUB_TOKEN does not start workflows by itself, so
-      # start the Release workflow on the new tag directly.
-      - name: Start the release
+      # The release bot is a GitHub App. Its token, unlike GITHUB_TOKEN, can
+      # tag commits whose workflow files differ from main, and its tags start
+      # the Release workflow.
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        if: steps.plan.outputs.work == 'true'
+        id: bot
+        with:
+          client-id: ${{ vars.RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+          permission-contents: write
+          permission-workflows: write
+          permission-issues: write
+
+      - name: Create the tags and branches
+        if: steps.plan.outputs.work == 'true'
         env:
-          VERSION: ${{ inputs.version }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$VERSION"
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+        run: |
+          api() { gh api "repos/$GITHUB_REPOSITORY/$1" "${@:2}"; }
+          while read -r kind name sha; do
+            [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Bad plan line: $kind $name $sha"; exit 1; }
+            case "$kind" in
+            tag)
+              [[ "$name" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Bad tag $name"; exit 1; }
+              if api "git/ref/tags/$name" >/dev/null 2>&1; then
+                echo "::error::Tag $name already exists."; exit 1
+              fi
+              tag_sha=$(api git/tags -f tag="$name" -f message="$name" -f object="$sha" -f type=commit --jq .sha)
+              api git/refs -f ref="refs/tags/$name" -f sha="$tag_sha" >/dev/null
+              echo "Tagged $sha as $name"
+              ;;
+            branch)
+              [[ "$name" =~ ^release/[0-9]+\.[0-9]+$ ]] || { echo "::error::Bad branch $name"; exit 1; }
+              api git/refs -f ref="refs/heads/$name" -f sha="$sha" >/dev/null
+              # The labels that copy a fix onto a release branch. They already
+              # exist after the first release branch, so errors are fine.
+              for channel in beta stable; do
+                api labels -f name="backport/$channel" -f color=fbca04 \
+                  -f description="Copy this fix onto the $channel release branch after it merges" >/dev/null 2>&1 || true
+              done
+              echo "Created $name at $sha"
+              ;;
+            *) echo "::error::Unknown plan line: $kind"; exit 1 ;;
+            esac
+          done <plan.txt

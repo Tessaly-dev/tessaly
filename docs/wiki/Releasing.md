@@ -2,7 +2,7 @@
 
 How maintainers cut a release. For how users install and verify Tessaly, see [Install](https://tessaly.dev/docs/install/) and [Verify downloads](https://tessaly.dev/docs/verify-downloads/) in the user docs.
 
-Pushing a version tag starts the release workflow. It builds `tess` for Linux and macOS on amd64 and arm64, signs the files and uploads a draft GitHub release. A maintainer checks the draft and publishes it.
+Pushing a version tag starts the release workflow. Tags come from a schedule, described below. Nightly builds of `main` are separate, see [Nightly builds](#nightly-builds). It builds `tess` for Linux and macOS on amd64 and arm64, signs the files and uploads a draft GitHub release. A maintainer checks the draft and publishes it.
 
 ## What a release holds
 
@@ -19,71 +19,84 @@ It pushes a multi-arch image to `ghcr.io/tessaly-dev/tessaly`, tagged with the v
 
 There is no native Windows build. Windows users run the Linux build in WSL2.
 
-## Cut a release
+## The release schedule
 
-1. Make sure `main` is green and holds everything for the release.
-2. Start the release, either way:
-   - From GitHub: on the Actions tab, open **Tag a release**, click **Run workflow**, keep the branch on `main`, enter the version such as `v0.1.0`, and run it. Leave **commit** empty to tag the head of `main`. It starts the Release workflow on the new tag.
-   - From a terminal: tag the commit and push the tag.
+Releases come from a schedule, and each one waits for a maintainer to approve it.
 
-     ```sh
-     git switch main && git pull
-     git tag -a v0.1.0 -m "v0.1.0"
-     git push origin v0.1.0
-     ```
+- **Every Monday**, if `main` has a `feat:` commit since the last minor release, the next minor release, such as `v0.2.0`, is tagged from the head of `main`. Its release branch, `release/0.2`, starts at the same commit. The first release branch also creates the `backport/beta` and `backport/stable` labels.
+- **Every day**, each supported line whose release branch has new commits since its last tag gets the next patch release, such as `v0.2.1`. A day with no fixes releases nothing.
+- **Two lines are supported**: the newest minor line is **beta**, and the one before it is **stable**. When `v0.3.0` ships, `0.3` becomes beta, `0.2` becomes stable and `0.1` gets no more releases. With only one line, it is both beta and stable.
 
-   A version with a suffix, such as `v0.1.0-rc.1`, makes a pre-release.
-3. Approve the Release run when it waits on the `release` environment, then wait for it to finish. It stops if the tagged commit is not on `main` or a `release/*` branch.
-4. Open the draft on the releases page, read the notes, then publish it.
-5. Add the release to the site's changelog in `src/data/changelog.ts` in [Tessaly-dev/tessaly.dev](https://github.com/Tessaly-dev/tessaly.dev): new features with a link to their docs page, and fixes, in plain words. Leave out CI, build and test changes, which the GitHub notes already list. The new version notice in Tessaly links to `tessaly.dev/changelog/#<tag>`, so add the entry when the release goes out. Which tag a channel offers comes from tag names alone, as [Updates](Updates) explains.
+The **Tag a release** workflow runs at 06:00 UTC each day. `tools/releaseplan` reads the tags and release branches and prints what to tag, and the workflow creates those tags and branches with the release bot. Each tag starts the **Release** workflow, which waits on the `release` environment until a maintainer approves it.
 
-## Test with a release candidate, then promote it
+For each release:
 
-1. Cut `v0.1.0-rc.1` from the head of `main` as above.
-2. Install and use it for a few days.
-3. If it holds up, run **Tag a release** with version `v0.1.0` and **commit** `v0.1.0-rc.1`. The full release then ships the same commit you tested, even if `main` has moved on. **Commit** also takes a full 40-character commit SHA.
+1. Approve the Release run when it waits on the `release` environment, or reject it to skip that release. If you reject it, delete the tag with `git push origin :refs/tags/v0.2.1`, so the next run can tag that version again.
+2. Open the draft on the releases page, read the notes, then publish it.
+3. Add the release to the site's changelog in `src/data/changelog.ts` in [Tessaly-dev/tessaly.dev](https://github.com/Tessaly-dev/tessaly.dev): new features with a link to their docs page, and fixes, in plain words. Leave out CI, build and test changes, which the GitHub notes already list. The new version notice in Tessaly links to `tessaly.dev/changelog/#<tag>`, so add the entry when the release goes out. Which tag a channel offers comes from tag names alone, as [Updates](Updates) explains.
 
-GitHub does not let a workflow tag a commit whose workflow files differ from those on `main`. If any file in `.github/workflows/` changed since the rc, **Tag a release** stops and prints the commands to push the tag from a terminal instead:
+## Get a fix into a release
+
+Fixes always merge to `main` first, so `main` never misses one.
+
+1. Open the fix as a pull request against `main`, with a `fix:` title.
+2. Add `backport/beta` to release it on the beta line, `backport/stable` for the stable line, or both. The workflow finds the branch itself: beta is the newest `release/*` branch and stable the one before it, so the labels never change when a new minor ships. With only one line, both labels mean that line.
+3. When the pull request merges, or when you add the label to one that already merged, the **Backport** workflow cherry-picks its commit onto a new branch and opens a pull request against the release branch. If the commit does not apply cleanly, it comments on the original pull request with the commands to do it by hand.
+4. Review and merge the backport pull request. The next daily run releases it.
+
+The `release branches` ruleset requires a pull request and passing checks on every `release/*` branch, so nothing lands there without review.
+
+## Release by hand
+
+On the Actions tab, open **Tag a release** and click **Run workflow** from `main`:
+
+- Leave **version** empty to run today's schedule now. On a Monday it includes the minor release.
+- Enter a **version**, such as `v0.3.0`, to tag the head of `main`.
+- Enter a **version** and a **commit**, a full 40-character SHA, to tag a commit on `main` or a `release/*` branch.
+
+There are no release candidates. To try changes before a release, use the beta channel or a nightly build.
+
+A new minor version tagged by hand also gets its release branch. You can also push a tag from a terminal, which starts the Release workflow the same way:
 
 ```sh
-git fetch --tags
-git tag -a v0.1.0 -m v0.1.0 v0.1.0-rc.1^{commit}
-git push origin v0.1.0
+git tag -a v0.3.0 -m v0.3.0 <commit>
+git push origin v0.3.0
 ```
 
-Pushing the tag starts the Release workflow in the same way.
+## The release bot
 
-## Fix a release candidate
+The scheduled tags and backport pull requests come from a GitHub App, the release bot, because `GITHUB_TOKEN` cannot do either: GitHub stops it from creating a ref on a commit whose workflow files differ from `main`'s, and pull requests it opens do not start CI.
 
-Fixes go to `main` first, then onto a release branch, so `main` never misses a fix.
+To set it up once:
 
-1. Create `release/0.1` from the rc commit, once per minor version:
+1. Create a GitHub App in the org settings, with no webhook, and these repository permissions: **Contents** read and write, **Pull requests** read and write, **Issues** read and write (for labels), **Workflows** read and write. Install it on `Tessaly-dev/tessaly` only.
+2. Create a `release-bot` environment in the repo settings, with deployment branches limited to `main`.
+3. In that environment, add the App's client ID as the variable `RELEASE_BOT_CLIENT_ID` and a private key as the secret `RELEASE_BOT_PRIVATE_KEY`.
 
-   ```sh
-   git push origin v0.1.0-rc.1^{commit}:refs/heads/release/0.1
-   ```
+Each workflow asks for a short-lived token with only the permissions it needs. The bot's tags still wait for approval in the `release` environment.
 
-2. Merge the fix to `main` by pull request as usual.
-3. Cherry-pick it onto `release/0.1` in a new branch and open a pull request against `release/0.1`:
+## Channels
 
-   ```sh
-   git switch -c fix-rc release/0.1
-   git cherry-pick -x <commit on main>
-   git push origin fix-rc
-   ```
+Each release moves its channel's pointers:
 
-4. After it merges, run **Tag a release** with version `v0.1.0-rc.2` and **commit** set to the full SHA of the head of `release/0.1`.
-5. Test it, then promote it with version `v0.1.0` and **commit** `v0.1.0-rc.2`.
+| | stable | beta |
+| --- | --- | --- |
+| Install script | default, or `TESS_CHANNEL=stable` | `TESS_CHANNEL=beta` |
+| Homebrew | `brew install tessaly-dev/tap/tess` | `brew install tessaly-dev/tap/tess@beta` |
+| Docker | `ghcr.io/tessaly-dev/tessaly:stable` and `:latest` | `ghcr.io/tessaly-dev/tessaly:beta` |
+| GitHub | the "latest" release | |
 
-Later patch releases, such as `v0.1.1`, use the same branch.
+## Nightly builds
 
-Protect `release/*` with a branch ruleset that requires a pull request, the same as `main`, so nothing lands on a release branch without review.
+Every night at 02:00 UTC, if `main` has new commits, the **Nightly** workflow builds `main` with GoReleaser's snapshot mode. Versions look like `0.0.0-nightly.20261128.abc1234`, so a nightly never looks like a release. It:
 
-If you reject the approval, the tag stays. Delete it with `git push origin :refs/tags/v0.1.0` before you try the same version again.
+- replaces the files of the one rolling `nightly` pre-release, and moves the `nightly` tag to the commit it built,
+- pushes `ghcr.io/tessaly-dev/tessaly:nightly`,
+- signs `checksums.txt` and the image with cosign and attests them, like a release.
 
-The image is public as soon as the workflow pushes it, because a draft release cannot hold it back. After the very first release, set the `tessaly` package to public in the org's package settings, since GHCR creates new packages as private.
+Nightlies skip the approval in the `release` environment and never touch the Homebrew tap or the stable and beta channels. They are signed by `nightly.yml@refs/heads/main`, so the install script accepts that signature only when you ask for `TESS_CHANNEL=nightly`. Run **Nightly** from the Actions tab to build one now.
 
-The `release` environment in the repo settings gates the workflow. Add required reviewers there so each release waits for a second maintainer.
+Every image also has its version tag, such as `:v0.2.1`. When a new minor ships, the Release workflow moves the stable cask, the `stable` and `latest` image tags and GitHub's latest release to the newest release of the previous line. Channels come from tag names only: `tools/releaseplan -channels` prints them, and the install script and the in-app update check use the same rule.
 
 ## Try a release build locally
 
@@ -101,17 +114,19 @@ After you publish, check the signatures and attestations the way users do, as in
 
 ## Homebrew
 
-Each full release updates the `tess` cask in [Tessaly-dev/homebrew-tap](https://github.com/Tessaly-dev/homebrew-tap), which users install with `brew install tessaly-dev/tap/tess`. The workflow writes to the tap with `HOMEBREW_TAP_TOKEN`, a fine-grained token that can only write the tap's contents, stored in the `release` environment. Without that secret, and for pre-releases, the tap is left alone. The tap points at the release files, so publish the draft soon after the workflow ends, or `brew install` gets a 404 until you do.
+Each full release updates the cask for its channel in [Tessaly-dev/homebrew-tap](https://github.com/Tessaly-dev/homebrew-tap): `tess` for stable and `tess@beta` for beta. They conflict, so a user has one at a time. The workflow writes to the tap with `HOMEBREW_TAP_TOKEN`, a fine-grained token that can only write the tap's contents, stored in the `release` environment. Without that secret the tap is left alone. The tap points at the release files, so publish the draft soon after the workflow ends, or `brew install` gets a 404 until you do.
 
 The macOS binaries are not notarized by Apple, so the cask clears the quarantine flag after Homebrew has checked the archive's SHA-256.
 
 ## Install script
 
-`scripts/install.sh` installs the latest release, or the one in `TESS_VERSION`, into `~/.local/bin` (or `TESS_INSTALL_DIR`). It never uses sudo. Users run it from `main` with `curl ... | sh`, so a change to it reaches users as soon as it merges. It picks the archive for your OS and CPU, checks the cosign signature on `checksums.txt` when cosign is installed, and always checks the archive's SHA-256 before it installs. Set `TESS_REQUIRE_SIGNATURE=1` to stop when cosign is missing. `make test-install` runs its tests against a fake release, with no network.
+`scripts/install.sh` installs the newest stable release, the newest beta with `TESS_CHANNEL=beta`, or the version in `TESS_VERSION`, into `~/.local/bin` (or `TESS_INSTALL_DIR`). It never uses sudo. Users run it from `main` with `curl ... | sh`, so a change to it reaches users as soon as it merges. It finds the channel's version in the public releases feed, which lists the 10 newest releases, picks the archive for your OS and CPU, checks the cosign signature on `checksums.txt` when cosign is installed, and always checks the archive's SHA-256 before it installs. Set `TESS_REQUIRE_SIGNATURE=1` to stop when cosign is missing. `make test-install` runs its tests against a fake release, with no network.
 
 ## How the workflow stays safe
 
-- It runs only on `v*` tags, and only for commits already on `main` or a `release/*` branch. **Tag a release** runs only from `main`, accepts only a plain version such as `v0.1.0`, accepts only a version tag or a full commit SHA as the commit, refuses a tag that exists, and passes its inputs through environment variables, never straight into a script.
+- It runs only on `v*` tags, and only for commits already on `main` or a `release/*` branch. Every release waits for approval in the `release` environment.
+- **Tag a release** runs only from `main`, accepts only a plain version such as `v0.1.0`, accepts only a version tag or a full commit SHA as the commit, refuses a tag that exists, and passes its inputs through environment variables, never straight into a script.
+- The release bot's key lives in the `release-bot` environment, which only `main` can use. **Backport** runs on `pull_request_target` only for merged pull requests and never builds or runs their code.
 - The workflow has no permissions by default. The release job gets `contents: write`, `packages: write`, `id-token: write` and `attestations: write`, and nothing else.
 - Every action is pinned to a full commit SHA, and GoReleaser to an exact version.
 - It uses no dependency caches, so a cache written by another workflow cannot reach a release.

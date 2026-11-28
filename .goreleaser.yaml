@@ -43,10 +43,10 @@ checksum:
 dockers_v2:
   - images:
       - ghcr.io/tessaly-dev/tessaly
+    # The release workflow moves the beta, stable and latest tags after it
+    # signs the image.
     tags:
       - "v{{ .Version }}"
-      # Pre-releases never move "latest".
-      - "{{ if not .Prerelease }}latest{{ end }}"
     platforms:
       - linux/amd64
       - linux/arm64
@@ -75,32 +75,49 @@ signs:
       - ${artifact}
       - --yes
 
-# The Homebrew cask in Tessaly-dev/homebrew-tap: brew install tessaly-dev/tap/tess
+# Two Homebrew casks in Tessaly-dev/homebrew-tap:
+#   brew install tessaly-dev/tap/tess       the stable channel
+#   brew install tessaly-dev/tap/tess@beta  the beta channel
 # The release workflow passes HOMEBREW_TAP_TOKEN, a token that can only write
-# to the tap. Without it, and for pre-releases, the tap is left alone.
+# to the tap, and BETA and STABLE, the versions on each channel. A cask is
+# updated only when this release is on its channel. Without the token, and
+# for pre-releases, the tap is left alone.
 homebrew_casks:
   - name: tess
-    binaries: [tess]
-    description: Run coding agents in parallel git worktrees, from your browser
-    homepage: https://github.com/Tessaly-dev/tessaly
-    license: Apache-2.0
-    repository:
-      owner: Tessaly-dev
-      name: homebrew-tap
-      token: "{{ envOrDefault \"HOMEBREW_TAP_TOKEN\" \"\" }}"
-    commit_author:
-      name: tessaly-release
-      email: hello@tessaly.dev
-    commit_msg_template: "tess {{ .Tag }}"
-    skip_upload: "{{ if envOrDefault \"HOMEBREW_TAP_TOKEN\" \"\" }}auto{{ else }}true{{ end }}"
-    hooks:
-      post:
-        # The binaries are not notarized by Apple. Homebrew has already checked
-        # the archive's SHA-256, so clear the quarantine flag that would block it.
-        install_steps: |
-          on_macos do
-            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/tess"]
-          end
+    conflicts:
+      - cask: tess@beta
+    skip_upload: '{{ if and (envOrDefault "HOMEBREW_TAP_TOKEN" "") (eq .Tag (envOrDefault "STABLE" "")) }}auto{{ else }}true{{ end }}'
+    <<: &cask
+      binaries: [tess]
+      description: Run coding agents in parallel git worktrees, from your browser
+      homepage: https://github.com/Tessaly-dev/tessaly
+      license: Apache-2.0
+      repository:
+        owner: Tessaly-dev
+        name: homebrew-tap
+        token: "{{ envOrDefault \"HOMEBREW_TAP_TOKEN\" \"\" }}"
+      commit_author:
+        name: tessaly-release
+        email: hello@tessaly.dev
+      commit_msg_template: "{{ .ProjectName }} {{ .Tag }}"
+      hooks:
+        post:
+          # The binaries are not notarized by Apple. Homebrew has already checked
+          # the archive's SHA-256, so clear the quarantine flag that would block it.
+          install_steps: |
+            on_macos do
+              run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/tess"]
+            end
+  - name: tess@beta
+    conflicts:
+      - cask: tess
+    skip_upload: '{{ if and (envOrDefault "HOMEBREW_TAP_TOKEN" "") (eq .Tag (envOrDefault "BETA" "")) }}auto{{ else }}true{{ end }}'
+    <<: *cask
+
+# Snapshot builds, used by "make snapshot", CI and the nightly build, get a
+# version that is clearly not a release: 0.0.0-nightly.<date>.<commit>.
+snapshot:
+  version_template: '0.0.0-nightly.{{ .Now.Format "20060102" }}.{{ .ShortCommit }}'
 
 # GitHub's own release notes: one line per merged pull request, with its
 # title and the author's GitHub handle, never a commit email.
@@ -108,7 +125,10 @@ changelog:
   use: github-native
 
 release:
-  # Tags such as v0.1.0-rc.1 publish as a pre-release.
+  # A tag with a suffix would publish as a pre-release. Releases use plain
+  # versions, so only the old v0.1.0-rc.1 is one.
   prerelease: auto
+  # GitHub's "latest release" is the stable channel.
+  make_latest: '{{ if eq .Tag (envOrDefault "STABLE" "") }}true{{ else }}false{{ end }}'
   # The workflow publishes a draft. A maintainer checks it and publishes it.
   draft: true

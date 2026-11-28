@@ -2,8 +2,8 @@
 name: Release
 
 # Pushing a version tag such as v0.1.0 builds, signs and uploads a draft
-# release. The "Tag a release" workflow does the same from the Actions tab: it
-# tags main and starts this workflow on the tag. See docs/wiki/Releasing.md.
+# release. The "Tag a release" workflow creates these tags on a schedule or
+# from the Actions tab. See docs/wiki/Releasing.md.
 on:
   push:
     tags: ["v*"]
@@ -70,6 +70,35 @@ jobs:
         working-directory: web
         run: pnpm install --frozen-lockfile
 
+      # beta is the newest minor line and stable the one before it. GoReleaser
+      # reads these to pick the Homebrew casks. Pre-releases are on no channel.
+      - name: Find the channels
+        run: |
+          go run ./tools/releaseplan -channels | tee -a "$GITHUB_ENV"
+          promote=false
+          if [[ "$GITHUB_REF_NAME" == *.0 && "$GITHUB_REF_NAME" != *-* ]]; then promote=true; fi
+          echo "NEW_MINOR=$promote" >>"$GITHUB_ENV"
+
+      # A new minor makes the previous line stable. Before GoReleaser moves the
+      # beta cask to this release, copy it to the stable cask, because it holds
+      # the newest release of the previous line.
+      - name: Move the stable cask to the previous line
+        if: env.NEW_MINOR == 'true' && env.STABLE != github.ref_name
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          [[ -n "$GH_TOKEN" ]] || { echo "No HOMEBREW_TAP_TOKEN, so the tap is skipped."; exit 0; }
+          url=repos/Tessaly-dev/homebrew-tap/contents/Casks
+          beta=$(gh api "$url/tess@beta.rb" --jq .content | base64 -d) ||
+            { echo "::warning::No beta cask yet, so the stable cask stays as it is."; exit 0; }
+          grep -q "version \"${STABLE#v}\"" <<<"$beta" ||
+            { echo "::warning::The beta cask is not at $STABLE, so the stable cask stays as it is."; exit 0; }
+          content=$(sed -e 's/^cask "tess@beta" do$/cask "tess" do/' -e 's/^  name "tess@beta"$/  name "tess"/' -e 's/^\( *\)"tess",$/\1"tess@beta",/' <<<"$beta" | base64 -w0)
+          args=(-X PUT "$url/tess.rb" -f message="tess $STABLE (stable)" -f content="$content")
+          if sha=$(gh api "$url/tess.rb" --jq .sha 2>/dev/null); then args+=(-f sha="$sha"); fi
+          gh api "${args[@]}" >/dev/null
+          echo "The stable cask is now $STABLE."
+
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
 
@@ -114,3 +143,27 @@ jobs:
           subject-name: ${{ env.IMAGE }}
           subject-digest: ${{ steps.image.outputs.digest }}
           push-to-registry: true
+
+      # Point the beta, stable and latest image tags at the right releases.
+      # latest follows stable. Tags only point at digests already signed.
+      - name: Move the channel image tags
+        if: ${{ !contains(github.ref_name, '-') }}
+        run: |
+          move() {
+            local digest
+            digest=$(docker buildx imagetools inspect "$IMAGE:$2" --format '{{json .Manifest}}' | jq -r .digest) ||
+              { echo "::warning::No image for $2, so $1 stays as it is."; return 0; }
+            docker buildx imagetools create -t "$IMAGE:$1" "$IMAGE@$digest"
+            echo "$1 is now $2"
+          }
+          move beta "$BETA"
+          move stable "$STABLE"
+          move latest "$STABLE"
+
+      # GitHub's "latest release" also follows stable. A new minor moves it to
+      # the previous line's newest release, which is already published.
+      - name: Mark the stable release as latest
+        if: env.NEW_MINOR == 'true' && env.STABLE != github.ref_name
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release edit "$STABLE" --repo "$GITHUB_REPOSITORY" --latest
