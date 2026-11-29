@@ -55,24 +55,17 @@ export function WorkspacePage({ ws, repo, agents, api, refresh, tab, onTab, onHo
 
   return (
     <div className="page workspace">
-      <nav aria-label="Breadcrumb" className="crumbs">
-        <button type="button" className="link" onClick={onHome}>
-          Home
-        </button>
-        <span aria-hidden="true">/</span>
-        <span>{repo}</span>
-        <span aria-hidden="true">/</span>
-        <span className="here">{ws.slug}</span>
-      </nav>
-
       <header className="page-head">
-        <div className="page-title">
-          <div className="title-row">
-            <h1>{titleFromSlug(ws.slug)}</h1>
-            <StatusChip ws={ws} />
-          </div>
-          <p className="muted">{reason(ws)}</p>
-        </div>
+        <nav aria-label="Breadcrumb" className="crumbs">
+          <button type="button" className="link" onClick={onHome}>
+            Home
+          </button>
+          <span aria-hidden="true">/</span>
+          <span>{repo}</span>
+          <span aria-hidden="true">/</span>
+          <span className="here">{ws.slug}</span>
+          <StatusChip ws={ws} />
+        </nav>
         <div className="actions">
           {canResume && (
             <button type="button" className="primary" onClick={() => void act(() => api.resume(ws.id))}>
@@ -85,12 +78,20 @@ export function WorkspacePage({ ws, repo, agents, api, refresh, tab, onTab, onHo
             </button>
           )}
           {!running && ws.state !== "creating" && ws.state !== "archived" && (
-            <button type="button" aria-label={`Archive ${ws.slug}`} onClick={() => void act(() => api.archive(ws.id), onHome)}>
+            <button
+              type="button"
+              aria-label={`Archive ${ws.slug}`}
+              onClick={() => void act(() => api.archive(ws.id), onHome)}
+            >
               Archive
             </button>
           )}
         </div>
       </header>
+      <div className="ws-title">
+        <h1>{titleFromSlug(ws.slug)}</h1>
+        <p className="muted">{reason(ws)}</p>
+      </div>
       {error && <p role="alert">{error}</p>}
 
       {ready && (
@@ -113,7 +114,14 @@ export function WorkspacePage({ ws, repo, agents, api, refresh, tab, onTab, onHo
           <div className="cols">
             <div role="tabpanel" id="ws-panel" aria-labelledby={`ws-tab-${tab}`} className="col-main">
               {tab === "agent" && (
-                <AgentPanel key={ws.id} ws={ws} agents={agents} api={api} onChange={refresh} onSetUpAgents={onSetUpAgents} />
+                <AgentPanel
+                  key={ws.id}
+                  ws={ws}
+                  agents={agents}
+                  api={api}
+                  onChange={refresh}
+                  onSetUpAgents={onSetUpAgents}
+                />
               )}
               {tab === "changes" && (
                 <>

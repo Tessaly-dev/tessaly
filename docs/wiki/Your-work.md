@@ -24,7 +24,7 @@ Home has a List and a Board view, and the browser remembers the last one (`local
 
 ## UI layout
 
-`web/src/App.tsx` holds the shell: a sidebar with New workspace, Home, Repositories and Settings, and one page at a time. Below 48rem wide the sidebar becomes a bottom menu. Pages:
+`web/src/App.tsx` holds the shell: a sidebar with Search or jump to, New workspace, Home, Repositories, Settings and up to 8 active workspaces, and one page at a time on a framed panel. Each page starts with a `header.page-head`, a sticky bar for its title and actions; the rest of the page gets the side margins from `.page > :not(.page-head)`. Below 48rem wide the sidebar becomes a bottom menu. Pages:
 
 | Page | File | Notes |
 | --- | --- | --- |
@@ -34,6 +34,17 @@ Home has a List and a Board view, and the browser remembers the last one (`local
 | Repositories | `Repos.tsx` | Stays mounted, so other pages have the repo list |
 | Settings | `Settings.tsx` | Sections: Agents, Sign-in and passkeys, Updates |
 
-The N key opens New workspace, unless focus is in a field or the terminal. The last agent and repository used are kept in `localStorage` (`tessaly.last.agent`, `tessaly.last.repo`) by `web/src/remember.ts`. Storage can be blocked, so a failure just forgets.
+Keyboard shortcuts live in one `keydown` listener in `SignedIn`:
+
+| Keys | Action |
+| --- | --- |
+| Ctrl+K or Cmd+K, or / | Command bar (`CommandBar.tsx`). Ctrl+K is skipped inside `.terminal`, which needs it |
+| C or N | New workspace |
+| G then H, B, R or S | Home, board, Repositories, Settings. The second key must come within a second |
+| ? | Keyboard shortcuts dialog (`Shortcuts` in `CommandBar.tsx`) |
+
+Single-key shortcuts do nothing while focus is in a field, the terminal or an open dialog. The command bar's commands are built in `SignedIn`; add a command there when you add a page. The list in the shortcuts dialog is `shortcuts` in `CommandBar.tsx`, so keep it and the user docs in step.
+
+The last agent and repository used are kept in `localStorage` (`tessaly.last.agent`, `tessaly.last.repo`) by `web/src/remember.ts`. Storage can be blocked, so a failure just forgets.
 
 Colours are CSS variables at the top of `web/src/styles.css`, with a dark set under `prefers-color-scheme: dark`. Each stage has a text and a background colour (`--input-fg`, `--input-bg` and so on) that pass 4.5:1 contrast. Buttons are plain by default; give the one main action per view `className="primary"`.

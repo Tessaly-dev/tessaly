@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Board } from "./Board";
 import { FirstRun } from "./FirstRun";
-import { attention, groupForHome, nextStep, reason, type WorkspaceTab } from "./attention";
+import { attention, groupForHome, nextStep, reason, type Attention, type WorkspaceTab } from "./attention";
 import { titleFromSlug } from "./shipApi";
 import type { Repo } from "./reposApi";
 import type { Agent, Workspace, WorkspacesApi } from "./workspaces";
@@ -29,6 +29,13 @@ type Props = {
 export function needsYou(list: Workspace[]): number {
   return list.filter((w) => ["input", "review", "failed"].includes(attention(w))).length;
 }
+
+const stats: { key: Attention; label: string }[] = [
+  { key: "input", label: "Waiting for you" },
+  { key: "review", label: "Ready to review" },
+  { key: "running", label: "Working" },
+  { key: "failed", label: "Failed" },
+];
 
 // Home lists work by what needs you, most urgent first, each with the one
 // action that moves it on. The board shows the same work by stage.
@@ -77,6 +84,14 @@ export function Home({ list, repos, agents, api, refresh, mode, onMode, onOpen, 
         </div>
       </header>
       {error && <p role="alert">{error}</p>}
+      <dl className="stats">
+        {stats.map((st) => (
+          <div key={st.key} className={`stat stat-${st.key}`}>
+            <dt>{st.label}</dt>
+            <dd>{list.filter((w) => attention(w) === st.key).length}</dd>
+          </div>
+        ))}
+      </dl>
 
       {mode === "board" ? (
         <Board list={list} repos={repos} onOpen={(id) => onOpen(id, "agent")} />

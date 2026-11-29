@@ -59,9 +59,11 @@ export function NewWorkspace({ repos, agents, api, onCreated, onCancel, onAddRep
 
   return (
     <div className="page narrow">
-      <header className="page-title">
-        <h1>New workspace</h1>
-        <p className="muted">Each workspace is its own branch and folder, so agents never get in each other's way.</p>
+      <header className="page-head">
+        <div className="page-title">
+          <h1>New workspace</h1>
+          <p className="muted">Each workspace is its own branch and folder, so agents never get in each other's way.</p>
+        </div>
       </header>
 
       {repos.length === 0 ? (

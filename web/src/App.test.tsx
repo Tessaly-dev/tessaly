@@ -215,4 +215,58 @@ describe("App menu", () => {
     fireEvent.keyDown(window, { key: "n" });
     expect(screen.getByRole("heading", { level: 1, name: "New workspace" })).toBeTruthy();
   });
+
+  it("opens the command bar with Ctrl+K and runs a command", async () => {
+    render(<App repos={noRepos} workspaces={oneWorkspace} load={healthy} auth={fakeAuth(true)} />);
+    await screen.findByRole("heading", { level: 1, name: "Needs you" });
+
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    const bar = screen.getByRole("dialog", { name: "Command bar" });
+    const search = within(bar).getByRole("combobox");
+    fireEvent.change(search, { target: { value: "fix" } });
+    expect(within(bar).getAllByRole("option").map((o) => o.textContent)).toEqual(["Fix loginrepo 1 · Waiting for you"]);
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: "Fix login" })).toBeTruthy();
+
+    // Cmd+K works too, and Escape closes the bar.
+    fireEvent.keyDown(window, { key: "k", metaKey: true });
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("leaves Ctrl+K to the terminal", async () => {
+    render(<App repos={noRepos} workspaces={oneWorkspace} load={healthy} auth={fakeAuth(true)} />);
+    await screen.findByRole("heading", { level: 1, name: "Needs you" });
+    const term = document.createElement("div");
+    term.className = "terminal";
+    document.body.append(term);
+    fireEvent.keyDown(term, { key: "k", ctrlKey: true });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    term.remove();
+  });
+
+  it("goes to a page with G and a letter, and lists shortcuts with ?", async () => {
+    render(<App repos={noRepos} workspaces={oneWorkspace} load={healthy} auth={fakeAuth(true)} />);
+    await screen.findByRole("heading", { level: 1, name: "Needs you" });
+
+    fireEvent.keyDown(window, { key: "g" });
+    fireEvent.keyDown(window, { key: "r" });
+    expect(current()).toBe("Repositories");
+    fireEvent.keyDown(window, { key: "g" });
+    fireEvent.keyDown(window, { key: "b" });
+    expect(screen.getByRole("heading", { level: 1, name: "All work" })).toBeTruthy();
+    // R alone does nothing.
+    fireEvent.keyDown(window, { key: "r" });
+    expect(current()).toBe("Home1");
+
+    fireEvent.keyDown(window, { key: "?" });
+    const keys = screen.getByRole("dialog", { name: "Keyboard shortcuts" });
+    // Letters do nothing while the dialog is open.
+    fireEvent.keyDown(window, { key: "c" });
+    expect(screen.queryByRole("heading", { level: 1, name: "New workspace" })).toBeNull();
+    fireEvent.click(within(keys).getByRole("button", { name: "Close" }));
+    fireEvent.keyDown(window, { key: "c" });
+    expect(screen.getByRole("heading", { level: 1, name: "New workspace" })).toBeTruthy();
+  });
 });

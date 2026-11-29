@@ -61,6 +61,9 @@ describe("Home", () => {
     renderHome(list);
     expect(screen.getByRole("heading", { level: 1, name: "Needs you" })).toBeTruthy();
     expect(screen.getByText("3 need you. 1 working.")).toBeTruthy();
+    // The tiles count each stage that matters.
+    const tiles = [...document.querySelectorAll(".stat")].map((t) => t.textContent);
+    expect(tiles).toEqual(["Waiting for you1", "Ready to review1", "Working1", "Failed1"]);
     const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
     expect(titles).toEqual(["Waiting for your reply 1", "Ready to review 1", "Failed 1", "Working 1", "Not started 1"]);
     const input = screen.getByRole("region", { name: /Waiting for your reply/ });

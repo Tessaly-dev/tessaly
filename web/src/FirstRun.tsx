@@ -39,9 +39,11 @@ export function FirstRun({ hasAgents, hasRepos, onSetUpAgents, onAddRepo, onNew 
 
   return (
     <div className="page narrow">
-      <header className="page-title">
-        <h1>Welcome to Tessaly</h1>
-        <p className="muted">Three steps, then your first agent is at work.</p>
+      <header className="page-head">
+        <div className="page-title">
+          <h1>Welcome to Tessaly</h1>
+          <p className="muted">Three steps, then your first agent is at work.</p>
+        </div>
       </header>
       <section className="card setup" aria-labelledby="setup-title">
         <div className="setup-head">

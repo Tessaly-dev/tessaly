@@ -8,7 +8,9 @@ import { Home, needsYou, type HomeMode } from "./Home";
 import { NewWorkspace } from "./NewWorkspace";
 import { Settings, type Section } from "./Settings";
 import { WorkspacePage } from "./WorkspacePage";
-import type { WorkspaceTab } from "./attention";
+import { attention, statusText, type WorkspaceTab } from "./attention";
+import { CommandBar, Shortcuts, type Command } from "./CommandBar";
+import { titleFromSlug } from "./shipApi";
 import { recall, remember } from "./remember";
 import { useWorkspaces } from "./useWorkspaces";
 import { workspacesApi, type WorkspacesApi } from "./workspaces";
@@ -198,12 +200,37 @@ function SignedIn({ repos, workspaces, passkeys, updates, agents, connected, sta
     };
   }, [updates]);
 
-  // N starts a new workspace, unless you are typing somewhere.
+  const [overlay, setOverlay] = useState<"commands" | "keys" | null>(null);
+
+  // Keyboard shortcuts. Ctrl+K or Cmd+K opens the command bar anywhere but
+  // the terminal, which needs Ctrl+K itself. The others fire only when you
+  // are not typing: C or N for a new workspace, G then a letter to go to a
+  // page, / for the command bar and ? for the list of shortcuts.
   useEffect(() => {
+    let g = 0;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== "n" || e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
+      const key = e.key.toLowerCase();
+      if (key === "k" && (e.ctrlKey || e.metaKey) && !e.altKey && !inTerminal(e.target)) {
+        e.preventDefault();
+        setOverlay((o) => (o === "commands" ? null : "commands"));
+        return;
+      }
+      // Letters do nothing while a dialog is open, or while you type.
+      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || document.querySelector("[aria-modal]")) return;
+      const go = g > Date.now();
+      g = 0;
+      const to: Record<string, () => void> = go
+        ? { h: () => home("list"), b: () => home("board"), r: () => setPage("repos"), s: () => setPage("settings") }
+        : {
+            c: () => setPage("new"),
+            n: () => setPage("new"),
+            "/": () => setOverlay("commands"),
+            "?": () => setOverlay("keys"),
+            g: () => (g = Date.now() + 1000),
+          };
+      if (!to[key]) return;
       e.preventDefault();
-      setPage("new");
+      to[key]();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -214,6 +241,11 @@ function SignedIn({ repos, workspaces, passkeys, updates, agents, connected, sta
     setWsTab(tab);
     setPage("workspace");
   };
+  function home(m: HomeMode) {
+    setMode(m);
+    remember("view", m);
+    setPage("home");
+  }
   const settings = (s: Section) => {
     setSection(s);
     setPage("settings");
@@ -229,18 +261,48 @@ function SignedIn({ repos, workspaces, passkeys, updates, agents, connected, sta
   ];
   // The workspace page belongs under Home in the menu.
   const current: Page = page === "workspace" ? "home" : page;
+  const active = (work.list ?? []).filter((w) => w.state !== "archived");
+
+  const commands: Command[] = [
+    { id: "new", group: "Actions", label: "New workspace", keys: ["C"], run: () => setPage("new") },
+    { id: "home", group: "Go to", label: "Home", keys: ["G", "H"], run: () => home("list") },
+    { id: "board", group: "Go to", label: "Board", keys: ["G", "B"], run: () => home("board") },
+    { id: "repos", group: "Go to", label: "Repositories", keys: ["G", "R"], run: () => setPage("repos") },
+    { id: "s-agents", group: "Go to", label: "Settings: Agents", keys: ["G", "S"], run: () => settings("agents") },
+    { id: "s-signin", group: "Go to", label: "Settings: Sign-in and passkeys", run: () => settings("signin") },
+    { id: "s-updates", group: "Go to", label: "Settings: Updates", run: () => settings("updates") },
+    ...active.map((w) => ({
+      id: `ws-${w.id}`,
+      group: "Workspaces",
+      label: titleFromSlug(w.slug),
+      hint: `${repoName(w.repoId)} · ${statusText[attention(w)]}`,
+      run: () => open(w.id, "agent"),
+    })),
+    { id: "keys", group: "Help", label: "Keyboard shortcuts", keys: ["?"], run: () => setOverlay("keys") },
+    { id: "signout", group: "Help", label: "Sign out", run: onSignOut },
+  ];
 
   return (
     <div className="shell">
       <aside className="side">
         <div className="brand">
-          <img src="/favicon.svg" alt="" width={28} height={28} />
+          <img src="/favicon.svg" alt="" width={22} height={22} />
           <span>Tessaly</span>
         </div>
-        <button type="button" className="primary new-btn" onClick={() => setPage("new")} aria-keyshortcuts="N">
+        <button
+          type="button"
+          className="search-btn"
+          onClick={() => setOverlay("commands")}
+          aria-keyshortcuts="Control+K Meta+K"
+        >
+          <Icon d="M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14zM20 20l-4-4" />
+          <span>Search or jump to</span>
+          <kbd aria-hidden="true">{isMac() ? "⌘K" : "Ctrl K"}</kbd>
+        </button>
+        <button type="button" className="new-btn" onClick={() => setPage("new")} aria-keyshortcuts="C N">
           <Icon d="M12 5v14M5 12h14" />
           <span>New workspace</span>
-          <kbd aria-hidden="true">N</kbd>
+          <kbd aria-hidden="true">C</kbd>
         </button>
         <nav aria-label="Main menu" className="menu">
           {nav.map((n) => (
@@ -260,6 +322,22 @@ function SignedIn({ repos, workspaces, passkeys, updates, agents, connected, sta
             </button>
           ))}
         </nav>
+        {active.length > 0 && (
+          <nav aria-label="Workspaces" className="menu side-list">
+            <h2>Workspaces</h2>
+            {active.slice(0, 8).map((w) => (
+              <button
+                key={w.id}
+                type="button"
+                aria-current={page === "workspace" && selected === w.id ? "page" : undefined}
+                onClick={() => open(w.id, "agent")}
+              >
+                <span className={`dot dot-${attention(w)}`} aria-hidden="true" />
+                <span className="side-name">{w.slug}</span>
+              </button>
+            ))}
+          </nav>
+        )}
         <div className="side-foot">
           <p role="status" className={connected ? "conn ok" : "conn bad"}>
             {status}
@@ -286,10 +364,7 @@ function SignedIn({ repos, workspaces, passkeys, updates, agents, connected, sta
             api={workspaces}
             refresh={work.refresh}
             mode={mode}
-            onMode={(m) => {
-              setMode(m);
-              remember("view", m);
-            }}
+            onMode={home}
             onOpen={open}
             onNew={() => setPage("new")}
             onAddRepo={() => setPage("repos")}
@@ -331,7 +406,7 @@ function SignedIn({ repos, workspaces, passkeys, updates, agents, connected, sta
             onSetUpAgents={() => settings("agents")}
           />
         )}
-        <div hidden={page !== "repos"} className="page narrow">
+        <div hidden={page !== "repos"}>
           <Repos api={repos} onChange={setRepoList} />
         </div>
         {page === "settings" && (
@@ -347,8 +422,19 @@ function SignedIn({ repos, workspaces, passkeys, updates, agents, connected, sta
           />
         )}
       </main>
+      {overlay === "commands" && <CommandBar commands={commands} onClose={() => setOverlay(null)} />}
+      {overlay === "keys" && <Shortcuts onClose={() => setOverlay(null)} />}
     </div>
   );
+}
+
+function isMac(): boolean {
+  return /Mac|iPhone|iPad/.test(navigator.platform);
+}
+
+// inTerminal reports whether a key press goes to an agent's terminal.
+function inTerminal(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && target.closest(".terminal") !== null;
 }
 
 // Icon draws a small line icon. It is decoration: the text beside it names
