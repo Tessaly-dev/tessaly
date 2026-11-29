@@ -21,15 +21,15 @@ import (
 
 type fakeForge struct{ err error }
 
-func (f fakeForge) OpenPR(context.Context, string, string, string, string) (string, error) {
+func (f fakeForge) OpenChange(context.Context, string, string, string, string) (string, error) {
 	if f.err != nil {
 		return "", f.err
 	}
 	return "https://github.com/acme/app/pull/7", nil
 }
 
-func (f fakeForge) Checks(context.Context, string, string) ([]forge.Check, error) {
-	return []forge.Check{{Name: "CI", Bucket: "pass"}}, f.err
+func (f fakeForge) ChangeStatus(context.Context, string, string) (forge.ChangeStatus, error) {
+	return forge.ChangeStatus{State: "open", Mergeable: "yes", Checks: []forge.Check{{Name: "CI", Bucket: "pass"}}}, f.err
 }
 
 func gitRun(t *testing.T, dir string, args ...string) {

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package checks keeps the CI check status of each workspace's pull request
-// up to date. It asks the forge every few minutes and on demand, and keeps
-// the answers in memory.
+// Package checks keeps the status of each workspace's pull request up to
+// date: its CI checks, whether it merged or closed, and whether it has merge
+// conflicts. It asks the code host often while checks run, less often once
+// they settle, and not at all once the pull request merged or closed. It
+// keeps the answers in memory.
 package checks
 
 import (
@@ -15,17 +17,25 @@ import (
 	"github.com/tessaly-dev/tessaly/internal/store"
 )
 
-// DefaultEvery is how often the watcher asks for check status.
+// DefaultEvery is how often the watcher asks while checks run.
 const DefaultEvery = time.Minute
 
-// Summary is the check status of one pull request.
+// settledTimes is how many times longer the watcher waits once every check
+// has finished.
+const settledTimes = 5
+
+// Summary is the status of one pull request.
 type Summary struct {
 	// State is "pass" when every check passed or was skipped, "fail" when
 	// any failed or was cancelled, "pending" while any runs, and "none"
 	// when there are no checks.
 	State  string        `json:"state"`
 	Checks []forge.Check `json:"checks"`
-	// Error says why the last update failed. The previous checks stay.
+	// PRState is "open", "merged" or "closed".
+	PRState string `json:"prState,omitempty"`
+	// Mergeable is "yes", "conflict" or "unknown".
+	Mergeable string `json:"mergeable,omitempty"`
+	// Error says why the last update failed. The previous status stays.
 	Error     string    `json:"error,omitempty"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }
@@ -50,32 +60,41 @@ func Summarize(list []forge.Check) string {
 	return "pass"
 }
 
-// Watcher polls check status for every workspace with a pull request that
-// is not archived.
-type Watcher struct {
-	store *store.Store
-	forge forge.Forge
-	every time.Duration
-	kick  chan struct{}
-
-	mu   sync.Mutex
-	byID map[int64]Summary
+// entry is a workspace's last summary and when to ask again.
+type entry struct {
+	summary Summary
+	prURL   string
+	next    time.Time
 }
 
-// New returns a Watcher that asks f every interval.
-func New(s *store.Store, f forge.Forge, every time.Duration) *Watcher {
-	return &Watcher{store: s, forge: f, every: every, kick: make(chan struct{}, 1), byID: make(map[int64]Summary)}
+// Watcher polls the pull request of every workspace that has one and is
+// not archived.
+type Watcher struct {
+	store *store.Store
+	forge forge.CodeHost
+	every time.Duration
+	kick  chan struct{}
+	now   func() time.Time
+
+	mu   sync.Mutex
+	byID map[int64]entry
+}
+
+// New returns a Watcher that asks f every interval while checks run.
+func New(s *store.Store, f forge.CodeHost, every time.Duration) *Watcher {
+	return &Watcher{store: s, forge: f, every: every, kick: make(chan struct{}, 1), now: time.Now, byID: make(map[int64]entry)}
 }
 
 // Get returns the last known status of workspace id's pull request.
 func (w *Watcher) Get(id int64) (Summary, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	s, ok := w.byID[id]
-	return s, ok
+	e, ok := w.byID[id]
+	return e.summary, ok
 }
 
-// Kick asks for an update soon, such as after a push.
+// Kick asks for an update of every pull request soon, such as after a
+// push.
 func (w *Watcher) Kick() {
 	select {
 	case w.kick <- struct{}{}:
@@ -83,24 +102,32 @@ func (w *Watcher) Kick() {
 	}
 }
 
-// Run updates every interval, and on Kick, until ctx ends.
+// Run asks for the pull requests that are due every interval, and for all
+// of them at start and on Kick, until ctx ends.
 func (w *Watcher) Run(ctx context.Context) {
 	t := time.NewTicker(w.every)
 	defer t.Stop()
+	all := true
 	for {
-		w.Update(ctx)
+		w.update(ctx, all)
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
+			all = false
 		case <-w.kick:
+			all = true
 		}
 	}
 }
 
-// Update asks the forge once for every workspace with a pull request, one
-// at a time, and forgets workspaces that no longer have one.
-func (w *Watcher) Update(ctx context.Context) {
+// Update asks once for every workspace with a pull request, one at a time,
+// and forgets workspaces that no longer have one.
+func (w *Watcher) Update(ctx context.Context) { w.update(ctx, true) }
+
+// update asks for every pull request when all is set, and otherwise only
+// for those that are due.
+func (w *Watcher) update(ctx context.Context, all bool) {
 	list, err := w.store.Workspaces(ctx)
 	if err != nil {
 		slog.Error("checks: list workspaces", "err", err)
@@ -112,16 +139,18 @@ func (w *Watcher) Update(ctx context.Context) {
 			continue
 		}
 		keep[ws.ID] = true
-		checks, err := w.forge.Checks(ctx, ws.Path, ws.PRURL)
 		w.mu.Lock()
-		s := w.byID[ws.ID]
-		if err != nil {
-			s.Error = err.Error()
-		} else {
-			s = Summary{State: Summarize(checks), Checks: checks}
+		e, known := w.byID[ws.ID]
+		w.mu.Unlock()
+		if known && e.prURL != ws.PRURL {
+			e, known = entry{}, false
 		}
-		s.UpdatedAt = time.Now().UTC()
-		w.byID[ws.ID] = s
+		if known && !all && w.now().Before(e.next) {
+			continue
+		}
+		e = w.ask(ctx, ws, e)
+		w.mu.Lock()
+		w.byID[ws.ID] = e
 		w.mu.Unlock()
 	}
 	w.mu.Lock()
@@ -131,4 +160,35 @@ func (w *Watcher) Update(ctx context.Context) {
 		}
 	}
 	w.mu.Unlock()
+}
+
+// ask fetches one pull request's status and works out when to ask again.
+func (w *Watcher) ask(ctx context.Context, ws store.Workspace, e entry) entry {
+	now := w.now()
+	e.prURL = ws.PRURL
+	status, err := w.forge.ChangeStatus(ctx, ws.Path, ws.PRURL)
+	if err != nil {
+		e.summary.Error = err.Error()
+		e.summary.UpdatedAt = now.UTC()
+		e.next = now.Add(w.every)
+		return e
+	}
+	e.summary = Summary{
+		State:     Summarize(status.Checks),
+		Checks:    status.Checks,
+		PRState:   status.State,
+		Mergeable: status.Mergeable,
+		UpdatedAt: now.UTC(),
+	}
+	switch {
+	case status.State != "open":
+		// A merged or closed pull request does not change. Only a Kick
+		// or a restart asks again.
+		e.next = now.Add(100 * 365 * 24 * time.Hour)
+	case e.summary.State == "pending" || status.Mergeable == "unknown":
+		e.next = now.Add(w.every)
+	default:
+		e.next = now.Add(settledTimes * w.every)
+	}
+	return e
 }

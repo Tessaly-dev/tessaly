@@ -186,3 +186,8 @@ func HasWorktree(ctx context.Context, repo, path string) (bool, error) {
 	}
 	return false, nil
 }
+
+// RemoteURL returns the URL of remote in the repo at dir.
+func RemoteURL(ctx context.Context, dir, remote string) (string, error) {
+	return run(ctx, dir, "remote", "get-url", "--", remote)
+}

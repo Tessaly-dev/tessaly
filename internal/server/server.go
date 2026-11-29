@@ -80,9 +80,9 @@ type Config struct {
 	// Agents are the agent CLIs from config.toml, by name. Agents added in
 	// the UI live in Store.
 	Agents map[string]config.Agent
-	// Forge opens pull requests.
-	Forge forge.Forge
-	// Checks keeps the CI status of pull requests.
+	// Forge is the code host that opens pull requests.
+	Forge forge.CodeHost
+	// Checks keeps the status of pull requests.
 	Checks *checks.Watcher
 	// Updates looks for new Tessaly releases.
 	Updates *updates.Checker

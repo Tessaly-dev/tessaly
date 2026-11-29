@@ -20,7 +20,7 @@ type fakeForge struct {
 	err    error
 }
 
-func (f *fakeForge) OpenPR(_ context.Context, _, branch, title, body string) (string, error) {
+func (f *fakeForge) OpenChange(_ context.Context, _, branch, title, body string) (string, error) {
 	if f.err != nil {
 		return "", f.err
 	}
@@ -28,8 +28,8 @@ func (f *fakeForge) OpenPR(_ context.Context, _, branch, title, body string) (st
 	return "https://github.com/acme/app/pull/7", nil
 }
 
-func (f *fakeForge) Checks(context.Context, string, string) ([]forge.Check, error) {
-	return nil, nil
+func (f *fakeForge) ChangeStatus(context.Context, string, string) (forge.ChangeStatus, error) {
+	return forge.ChangeStatus{}, nil
 }
 
 // shipSetup returns a manager and a workspace whose repo has a bare

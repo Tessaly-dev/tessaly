@@ -17,19 +17,24 @@ import (
 type fakeForge struct {
 	mu     sync.Mutex
 	checks []forge.Check
+	state  string
 	err    error
 	asked  []string
 }
 
-func (f *fakeForge) OpenPR(context.Context, string, string, string, string) (string, error) {
+func (f *fakeForge) OpenChange(context.Context, string, string, string, string) (string, error) {
 	return "", errors.New("not used")
 }
 
-func (f *fakeForge) Checks(_ context.Context, _, prURL string) ([]forge.Check, error) {
+func (f *fakeForge) ChangeStatus(_ context.Context, _, prURL string) (forge.ChangeStatus, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.asked = append(f.asked, prURL)
-	return f.checks, f.err
+	state := f.state
+	if state == "" {
+		state = "open"
+	}
+	return forge.ChangeStatus{State: state, Mergeable: "yes", Checks: f.checks}, f.err
 }
 
 func TestSummarize(t *testing.T) {
@@ -88,7 +93,7 @@ func TestUpdate(t *testing.T) {
 	w := New(s, f, time.Hour)
 	w.Update(ctx)
 
-	if got, ok := w.Get(withPR.ID); !ok || got.State != "fail" || len(got.Checks) != 1 {
+	if got, ok := w.Get(withPR.ID); !ok || got.State != "fail" || len(got.Checks) != 1 || got.PRState != "open" || got.Mergeable != "yes" {
 		t.Errorf("Get(with PR) = %+v, %v", got, ok)
 	}
 	for _, id := range []int64{noPR.ID, archived.ID} {
@@ -101,9 +106,9 @@ func TestUpdate(t *testing.T) {
 	}
 
 	// A failed update keeps the last checks and records the error.
-	f.err = errors.New("gh pr checks: offline")
+	f.err = errors.New("gh pr view: offline")
 	w.Update(ctx)
-	if got, _ := w.Get(withPR.ID); got.State != "fail" || got.Error != "gh pr checks: offline" {
+	if got, _ := w.Get(withPR.ID); got.State != "fail" || got.Error != "gh pr view: offline" {
 		t.Errorf("after error = %+v", got)
 	}
 
@@ -114,6 +119,89 @@ func TestUpdate(t *testing.T) {
 	w.Update(ctx)
 	if _, ok := w.Get(withPR.ID); ok {
 		t.Error("archived workspace still has a status")
+	}
+}
+
+func TestPollsLessOnceSettled(t *testing.T) {
+	ctx := context.Background()
+	s, err := store.Open(ctx, filepath.Join(t.TempDir(), "tessaly.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	repo, err := s.AddRepo(ctx, "app", "/src/app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws := store.Workspace{RepoID: repo.ID, Slug: "fix", Branch: "tess/fix", Base: "b", Path: "/w/fix", State: "exited"}
+	if err := s.AddWorkspace(ctx, &ws); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetWorkspacePR(ctx, ws.ID, "https://github.com/a/b/pull/1"); err != nil {
+		t.Fatal(err)
+	}
+
+	f := &fakeForge{checks: []forge.Check{{Name: "CI", Bucket: "pending"}}}
+	w := New(s, f, time.Minute)
+	now := time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
+	w.now = func() time.Time { return now }
+	asked := func() int {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		return len(f.asked)
+	}
+	// tick moves the clock on by d and runs one timed round.
+	tick := func(d time.Duration) {
+		now = now.Add(d)
+		w.update(ctx, false)
+	}
+
+	tick(0)
+	if asked() != 1 {
+		t.Fatalf("first round asked %d times, want 1", asked())
+	}
+	tick(30 * time.Second)
+	if asked() != 1 {
+		t.Errorf("not due yet: asked %d times, want 1", asked())
+	}
+	// While a check runs, every minute.
+	tick(30 * time.Second)
+	if asked() != 2 {
+		t.Errorf("pending: asked %d times, want 2", asked())
+	}
+
+	// Once checks settle, every 5 minutes.
+	f.checks = []forge.Check{{Name: "CI", Bucket: "pass"}}
+	tick(time.Minute)
+	tick(4 * time.Minute)
+	if asked() != 3 {
+		t.Errorf("settled, after 4 minutes: asked %d times, want 3", asked())
+	}
+	tick(time.Minute)
+	if asked() != 4 {
+		t.Errorf("settled, after 5 minutes: asked %d times, want 4", asked())
+	}
+
+	// A merged pull request is not asked about again, except on Update.
+	f.state = "merged"
+	tick(5 * time.Minute)
+	tick(24 * time.Hour)
+	if got, _ := w.Get(ws.ID); got.PRState != "merged" || asked() != 5 {
+		t.Errorf("merged: %+v, asked %d times, want 5", got, asked())
+	}
+	w.Update(ctx)
+	if asked() != 6 {
+		t.Errorf("Update after merge: asked %d times, want 6", asked())
+	}
+
+	// A new pull request URL is asked about at once.
+	if err := s.SetWorkspacePR(ctx, ws.ID, "https://github.com/a/b/pull/2"); err != nil {
+		t.Fatal(err)
+	}
+	f.state = "open"
+	tick(time.Second)
+	if asked() != 7 || f.asked[6] != "https://github.com/a/b/pull/2" {
+		t.Errorf("new URL: asked %v", f.asked)
 	}
 }
 

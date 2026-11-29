@@ -203,8 +203,10 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return resetRunning(ctx, signIn, db, tokenPath, local)
 	}))
 
-	github := forge.GitHub{}
-	watcher := checks.New(db, github, checks.DefaultEvery)
+	// One code host for every repo, picked from each repo's origin remote.
+	// The budget caps background calls across all of them.
+	host := &forge.Auto{GitHub: forge.GitHub{Budget: forge.NewBudget(forge.DefaultPerHour)}}
+	watcher := checks.New(db, host, checks.DefaultEvery)
 	go watcher.Run(ctx)
 
 	updateURL, err := updates.URLFromEnv()
@@ -229,7 +231,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		Store:      db,
 		Workspaces: workspaces,
 		Agents:     settings.Agents,
-		Forge:      github,
+		Forge:      host,
 		Checks:     watcher,
 		Updates:    newer,
 	}

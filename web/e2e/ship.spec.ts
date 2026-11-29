@@ -20,9 +20,11 @@ test.beforeAll(async () => {
     path.join(fakeBin, "gh"),
     [
       "#!/bin/sh",
-      'if [ "$2" = checks ]; then',
-      `  echo '[{"name":"Go tests","bucket":"pass","link":"https://github.com/acme/demo/actions/runs/1"},{"name":"E2E","bucket":"fail"}]'`,
-      "  exit 1",
+      'if [ "$2" = view ]; then',
+      `  echo '{"state":"OPEN","mergeable":"MERGEABLE","statusCheckRollup":[` +
+        `{"__typename":"CheckRun","name":"Go tests","status":"COMPLETED","conclusion":"SUCCESS","detailsUrl":"https://github.com/acme/demo/actions/runs/1"},` +
+        `{"__typename":"CheckRun","name":"E2E","status":"COMPLETED","conclusion":"FAILURE"}]}'`,
+      "  exit 0",
       "fi",
       `printf '%s\\n' "$@" > "${fakeBin}/args"`,
       `cat > "${fakeBin}/stdin"`,
@@ -45,11 +47,13 @@ test("open a pull request from a workspace", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
 
-  // The repo pushes to a local bare remote.
+  // The repo's origin is on GitHub, so Tessaly picks gh, but it pushes to a
+  // local bare remote.
   const remote = path.join(path.dirname(daemon.repo), "remote.git");
   execFileSync("git", ["init", "-q", "--bare", remote]);
   const git = (...args: string[]) => execFileSync("git", ["-C", daemon.repo, ...args], { encoding: "utf8" }).trim();
-  git("remote", "add", "origin", remote);
+  git("remote", "add", "origin", "https://github.com/acme/demo.git");
+  git("config", "remote.origin.pushurl", remote);
   git("config", "user.name", "E2E");
   git("config", "user.email", "e2e@example.com");
 

@@ -49,9 +49,9 @@ Platform rules:
 | `internal/agent` | Adapters that turn a prompt into an agent argv, and the presets for known agent CLIs. They never run anything |
 | `internal/auth` | Login token, passkeys (WebAuthn), sign-in sessions and the middleware that guards the API |
 | `internal/control` | The host-only control socket and daemon lock behind `tess auth reset` |
-| `internal/checks` | Keeps the CI check status of each workspace's pull request, asking the forge every few minutes |
+| `internal/checks` | Keeps the status of each workspace's pull request (checks, merged or closed, merge conflicts), asking less often once checks finish |
 | `internal/config` | Finds the data folder (`~/.tessaly` or `$TESSALY_HOME`) and loads `config.toml`, including agents and `public_url` |
-| `internal/forge` | Opens pull requests and reads their checks on GitHub through the `gh` CLI |
+| `internal/forge` | The one place Tessaly talks to a code host: the `CodeHost` interface, the provider picked from the `origin` host, the GitHub provider through `gh`, and the call budget |
 | `internal/gitx` | Runs git with fixed argv arrays, never a shell |
 | `internal/ptyx` | Runs a program under a pseudo-terminal, keeps its recent output and stops its process group |
 | `internal/server` | HTTP server, routes and security middleware |
