@@ -22,18 +22,18 @@ describe("Board", () => {
     ];
     render(<Board list={list} repos={repos} onOpen={onOpen} />);
 
-    const columns = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+    const columns = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
     expect(columns).toEqual([
       "Not started 1",
-      "Running 0",
-      "Needs your input 1",
+      "Working 0",
+      "Waiting for you 1",
       "Ready to review 0",
       "Failed 0",
       "Archived 1",
     ]);
-    expect(within(screen.getByRole("region", { name: "Not started" })).getByText("fresh")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Not started" })).getByText("Fresh")).toBeTruthy();
 
-    fireEvent.click(within(screen.getByRole("region", { name: "Needs your input" })).getByRole("button", { name: /asks/ }));
+    fireEvent.click(within(screen.getByRole("region", { name: "Waiting for you" })).getByRole("button", { name: /Asks/ }));
     expect(onOpen).toHaveBeenCalledWith(1);
 
     // Archived work has no agent to open, so its card is not a button.

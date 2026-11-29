@@ -64,7 +64,7 @@ export function SignIn({ options, onSignIn, onPasskey }: Props) {
               required
             />
           </label>
-          <button type="submit" disabled={busy}>
+          <button type="submit" className="primary" disabled={busy}>
             Sign in
           </button>
         </form>

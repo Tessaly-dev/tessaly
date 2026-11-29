@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { App } from "./App";
 import type { AuthApi } from "./api";
 import type { ReposApi } from "./reposApi";
 import type { WorkspacesApi } from "./workspaces";
 import type { LoginOptions, PasskeyApi } from "./passkey";
 import type { UpdatesApi } from "./updatesApi";
+
+// xterm.js needs a real browser. Its socket logic is tested in terminalSession.test.ts.
+vi.mock("./Terminal", () => ({ Terminal: () => null }));
 
 afterEach(cleanup);
 
@@ -84,7 +87,7 @@ describe("App", () => {
     expect(await screen.findByLabelText("Token")).toBeTruthy();
   });
 
-  it("shows a new version above the tabs, and the switch in Settings", async () => {
+  it("shows a new version above the page, and the switch in Settings", async () => {
     const updates: UpdatesApi = {
       status: async () => ({
         enabled: true, locked: false, channel: "stable", current: "v0.1.0", latest: "v0.2.0", available: true,
@@ -94,7 +97,8 @@ describe("App", () => {
     };
     render(<App repos={noRepos} workspaces={noWorkspaces} load={healthy} auth={fakeAuth(true)} updates={updates} />);
     expect(await screen.findByText(/Tessaly v0\.2\.0 is available/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("tab", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Updates" }));
     expect((screen.getByRole("checkbox", { name: "Tell me when a new version is out" }) as HTMLInputElement).checked).toBe(true);
   });
 
@@ -153,18 +157,62 @@ describe("App passkey sign-in", () => {
   });
 });
 
-describe("App tabs", () => {
-  it("switches between home, board and repositories", async () => {
-    render(<App repos={noRepos} workspaces={noWorkspaces} load={healthy} auth={fakeAuth(true)} />);
-    const home = await screen.findByRole("tab", { name: "Home" });
-    expect(home.getAttribute("aria-selected")).toBe("true");
-    expect(screen.getByRole("tabpanel", { name: "Home" })).toBeTruthy();
+describe("App menu", () => {
+  afterEach(() => localStorage.clear());
 
-    fireEvent.click(screen.getByRole("tab", { name: "Board" }));
-    expect(screen.getByRole("tabpanel", { name: "Board" })).toBeTruthy();
+  const oneWorkspace: WorkspacesApi = {
+    ...noWorkspaces,
+    list: async () => [
+      { id: 1, repoId: 1, slug: "fix-login", branch: "tess/fix-login", base: "main", path: "/wt", state: "running", waiting: true, agent: "aider", createdAt: "" },
+    ],
+    agents: async () => [{ name: "aider", command: ["aider"] }],
+  };
+  const menu = () => screen.getByRole("navigation", { name: "Main menu" });
+  const current = () => menu().querySelector('[aria-current="page"]')?.textContent;
 
-    fireEvent.click(screen.getByRole("tab", { name: "Repositories" }));
-    expect(screen.getByRole("tabpanel", { name: "Repositories" })).toBeTruthy();
-    expect(screen.queryByRole("tabpanel", { name: "Home" })).toBeNull();
+  it("moves between pages from the menu", async () => {
+    render(<App repos={noRepos} workspaces={oneWorkspace} load={healthy} auth={fakeAuth(true)} />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Needs you" })).toBeTruthy();
+    expect(current()).toBe("Home1");
+    expect(screen.getByRole("status").textContent).toBe("Daemon ok, version v0.0.1");
+
+    // The list and board are two views of Home, and the choice is kept.
+    fireEvent.click(screen.getByRole("button", { name: "Board" }));
+    expect(screen.getByRole("heading", { level: 1, name: "All work" })).toBeTruthy();
+    expect(localStorage.getItem("tessaly.last.view")).toBe("board");
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+
+    // A row's action opens the workspace, which stays under Home in the menu.
+    fireEvent.click(screen.getByRole("button", { name: "Reply: fix-login" }));
+    expect(screen.getByRole("heading", { level: 1, name: "Fix login" })).toBeTruthy();
+    expect(current()).toBe("Home1");
+    fireEvent.click(within(menu()).getByRole("button", { name: /^Home/ }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Repositories" }));
+    expect(screen.getByRole("heading", { level: 1, name: "Repositories" })).toBeTruthy();
+    expect(current()).toBe("Repositories");
+
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    expect(screen.getByRole("heading", { level: 2, name: "Agents" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Sign-in and passkeys" }));
+    expect(await screen.findByRole("heading", { level: 2, name: "Passkeys" })).toBeTruthy();
+  });
+
+  it("opens New workspace from the button or the N key, but not while typing", async () => {
+    render(<App repos={noRepos} workspaces={oneWorkspace} load={healthy} auth={fakeAuth(true)} />);
+    await screen.findByRole("heading", { level: 1, name: "Needs you" });
+
+    fireEvent.click(screen.getByRole("button", { name: /New workspace/ }));
+    expect(screen.getByRole("heading", { level: 1, name: "New workspace" })).toBeTruthy();
+    fireEvent.click(within(menu()).getByRole("button", { name: /^Home/ }));
+
+    const input = document.createElement("input");
+    document.body.append(input);
+    fireEvent.keyDown(input, { key: "n" });
+    expect(screen.queryByRole("heading", { level: 1, name: "New workspace" })).toBeNull();
+    input.remove();
+
+    fireEvent.keyDown(window, { key: "n" });
+    expect(screen.getByRole("heading", { level: 1, name: "New workspace" })).toBeTruthy();
   });
 });

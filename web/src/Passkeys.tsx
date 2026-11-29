@@ -88,7 +88,7 @@ export function Passkeys({ api }: { api: PasskeyApi }) {
             Passkey name
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Laptop" maxLength={64} />
           </label>
-          <button type="submit" disabled={busy}>
+          <button type="submit" className="primary" disabled={busy}>
             Add a passkey
           </button>
         </form>
@@ -128,7 +128,7 @@ export function ResetNotice({ api }: { api: PasskeyApi }) {
       <p>
         Sign-in was reset from the host on {new Date(at).toLocaleString()}. Every passkey was removed and everyone was
         signed out. If you did not run tess auth reset, someone with access to this machine did. Add a passkey again in
-        the Passkeys tab.
+        Settings, under Sign-in and passkeys.
       </p>
       <button type="button" onClick={() => api.dismissResetNotice().then(() => setAt(null), () => undefined)}>
         Dismiss

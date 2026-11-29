@@ -1,13 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { useState } from "react";
-import { Home } from "./Home";
-import { useWorkspaces } from "./useWorkspaces";
-import type { Workspace, WorkspacesApi } from "./workspaces";
-
-// xterm.js needs a real browser. Its socket logic is tested in terminalSession.test.ts.
-vi.mock("./Terminal", () => ({ Terminal: () => null }));
+import { Home, needsYou, type HomeMode } from "./Home";
+import type { Agent, Workspace, WorkspacesApi } from "./workspaces";
 
 afterEach(cleanup);
 
@@ -16,138 +11,122 @@ const repos = [
   { id: 2, name: "web", path: "/src/web", addedAt: "" },
 ];
 
+const agents: Agent[] = [
+  { name: "aider", command: ["aider", "{prompt}"], resume: ["aider", "--restore-chat-history"] },
+  { name: "plain", command: ["plain"] },
+];
+
 function ws(over: Partial<Workspace>): Workspace {
   return { id: 1, repoId: 1, slug: "w", branch: "tess/w", base: "", path: "", state: "ready", createdAt: "", ...over };
 }
 
-function fakeApi(start: Workspace[] = []): WorkspacesApi & { created: [number, string][] } {
-  let list = start;
-  const created: [number, string][] = [];
-  const update = (id: number, over: Partial<Workspace>) => {
-    list = list.map((w) => (w.id === id ? { ...w, ...over } : w));
-    return list.find((w) => w.id === id)!;
-  };
-  return {
-    created,
-    list: async () => list,
-    create: async (repoId, name) => {
-      if (list.some((w) => w.slug === name)) throw new Error("a branch with this name already exists");
-      created.push([repoId, name]);
-      const w = ws({ id: list.length + 1, repoId, slug: name, branch: `tess/${name}` });
-      list = [w, ...list];
-      return w;
-    },
-    archive: async (id) => update(id, { state: "archived" }),
-    agents: async () => [
-      { name: "aider", command: ["aider", "{prompt}"], resume: ["aider", "--restore-chat-history"] },
-      { name: "plain", command: ["plain"] },
-    ],
-    start: async (id) => update(id, { state: "running", agent: "aider" }),
-    stop: async (id) => update(id, { state: "exited", exitCode: -1, ended: "stopped" }),
-    resume: async (id) => update(id, { state: "running", ended: undefined }),
-  };
+function api(over: Partial<WorkspacesApi> = {}): WorkspacesApi {
+  const unused = async () => Promise.reject(new Error("unused"));
+  return { list: unused, create: unused, archive: unused, agents: unused, start: unused, stop: unused, resume: unused, ...over };
 }
 
-// Harness wires Home to the real list hook, as App does.
-function Harness({ api }: { api: WorkspacesApi }) {
-  const [selected, setSelected] = useState<number | null>(null);
-  const work = useWorkspaces(api);
-  return (
+function renderHome(list: Workspace[] | null, over: { mode?: HomeMode; api?: WorkspacesApi; agents?: Agent[]; repos?: typeof repos } = {}) {
+  const props = {
+    onOpen: vi.fn(),
+    onMode: vi.fn(),
+    onNew: vi.fn(),
+    onAddRepo: vi.fn(),
+    onSetUpAgents: vi.fn(),
+    refresh: vi.fn(async () => undefined),
+  };
+  render(
     <Home
-      list={work.list}
-      repos={repos}
-      agents={work.agents}
-      api={api}
-      refresh={work.refresh}
-      selected={selected}
-      onSelect={setSelected}
-    />
+      list={list}
+      repos={over.repos ?? repos}
+      agents={over.agents ?? agents}
+      api={over.api ?? api()}
+      mode={over.mode ?? "list"}
+      {...props}
+    />,
   );
+  return props;
 }
 
 describe("Home", () => {
-  it("groups work by what needs you, most urgent first", async () => {
-    const api = fakeApi([
-      ws({ id: 1, slug: "busy", state: "running", agent: "aider" }),
-      ws({ id: 2, slug: "done", state: "exited", exitCode: 0, ended: "exited" }),
-      ws({ id: 3, slug: "asks", state: "running", waiting: true, repoId: 2 }),
-      ws({ id: 4, slug: "broke", state: "exited", exitCode: 1, ended: "exited" }),
-      ws({ id: 5, slug: "old", state: "archived" }),
-    ]);
-    render(<Harness api={api} />);
+  const list = [
+    ws({ id: 1, slug: "busy", state: "running", agent: "aider" }),
+    ws({ id: 2, slug: "done", state: "exited", exitCode: 0, ended: "exited" }),
+    ws({ id: 3, slug: "asks", state: "running", waiting: true, repoId: 2, branch: "tess/asks" }),
+    ws({ id: 4, slug: "broke", state: "exited", exitCode: 1, ended: "exited" }),
+    ws({ id: 5, slug: "old", state: "archived" }),
+    ws({ id: 6, slug: "fresh" }),
+  ];
 
-    await screen.findByText("asks");
-    const titles = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
-    expect(titles).toEqual(["Needs your input 1", "Ready to review 1", "Failed 1", "Running 1"]);
-    const input = screen.getByRole("region", { name: "Needs your input" });
-    expect(within(input).getByText("web")).toBeTruthy();
-    expect(within(input).getByText("Quiet for a while, probably waiting for you")).toBeTruthy();
+  it("groups work by what needs you, most urgent first", () => {
+    renderHome(list);
+    expect(screen.getByRole("heading", { level: 1, name: "Needs you" })).toBeTruthy();
+    expect(screen.getByText("3 need you. 1 working.")).toBeTruthy();
+    const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(titles).toEqual(["Waiting for your reply 1", "Ready to review 1", "Failed 1", "Working 1", "Not started 1"]);
+    const input = screen.getByRole("region", { name: /Waiting for your reply/ });
+    expect(within(input).getByText(/web/)).toBeTruthy();
+    expect(within(input).getByText("Quiet for a few seconds, probably waiting for your reply")).toBeTruthy();
     expect(screen.getByText("Exited with code 1")).toBeTruthy();
-    expect(screen.queryByText("old")).toBeNull();
+    expect(screen.queryByText("Old")).toBeNull();
   });
 
-  it("opens a workspace beside the list and runs its agent", async () => {
-    render(<Harness api={fakeApi([ws({ id: 1, slug: "task" })])} />);
-    expect(await screen.findByText("Pick a workspace to see its agent.")).toBeTruthy();
-
-    fireEvent.click(await screen.findByRole("button", { name: /task/ }));
-    const detail = screen.getByRole("region", { name: "Workspace" });
-    expect(within(detail).getByRole("heading", { name: "task" })).toBeTruthy();
-
-    fireEvent.click(within(detail).getByRole("button", { name: "Start agent" }));
-    expect(await screen.findByRole("region", { name: "Running" })).toBeTruthy();
-    expect(within(detail).queryByRole("button", { name: "Archive task" })).toBeNull();
-
-    fireEvent.click(within(detail).getByRole("button", { name: "Stop agent" }));
-    const review = await screen.findByRole("region", { name: "Ready to review" });
-    expect(within(review).getByText("Stopped by you")).toBeTruthy();
+  it("gives each row the action that moves it on", () => {
+    const props = renderHome(list);
+    fireEvent.click(screen.getByRole("button", { name: "Reply: asks" }));
+    expect(props.onOpen).toHaveBeenLastCalledWith(3, "agent");
+    fireEvent.click(screen.getByRole("button", { name: "Review changes: done" }));
+    expect(props.onOpen).toHaveBeenLastCalledWith(2, "changes");
+    expect(screen.getByRole("button", { name: "See output: broke" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Watch: busy" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Start agent: fresh" }));
+    expect(props.onOpen).toHaveBeenLastCalledWith(6, "agent");
+    // The title opens the workspace too.
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(props.onOpen).toHaveBeenLastCalledWith(2, "changes");
   });
 
-  it("creates a workspace in the chosen repo and opens it", async () => {
-    const api = fakeApi();
-    render(<Harness api={api} />);
-
-    fireEvent.change(await screen.findByLabelText("Repository"), { target: { value: "2" } });
-    fireEvent.change(screen.getByLabelText("Workspace name"), { target: { value: "Fix Login" } });
-    expect(screen.getByText("Branch: tess/fix-login")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
-
-    expect(await screen.findByRole("heading", { name: "fix-login" })).toBeTruthy();
-    expect(api.created).toEqual([[2, "fix-login"]]);
+  it("switches to the board", () => {
+    const props = renderHome(list, { mode: "board" });
+    expect(screen.getByRole("heading", { level: 1, name: "All work" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Archived" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    expect(props.onMode).toHaveBeenCalledWith("list");
   });
 
-  it("shows the daemon's error when creating fails", async () => {
-    render(<Harness api={fakeApi([ws({ slug: "dup" })])} />);
-    fireEvent.click(await screen.findByRole("button", { name: "New workspace" }));
-    fireEvent.change(await screen.findByLabelText("Workspace name"), { target: { value: "dup" } });
-    fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("a branch with this name already exists");
-  });
+  it("shows the setup steps before the first workspace", () => {
+    const props = renderHome([], { agents: [], repos: [] });
+    expect(screen.getByRole("heading", { name: "Welcome to Tessaly" })).toBeTruthy();
+    expect(screen.getByText("0 of 3 done")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Set up agents" }));
+    expect(props.onSetUpAgents).toHaveBeenCalled();
+    expect((screen.getByRole("button", { name: "New workspace" }) as HTMLButtonElement).disabled).toBe(true);
+    cleanup();
 
-  it("archives a workspace and drops it from the list", async () => {
-    render(<Harness api={fakeApi([ws({ id: 1, slug: "task", state: "exited", exitCode: 0 })])} />);
-    fireEvent.click(await screen.findByRole("button", { name: /task/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Archive task" }));
-    expect(await screen.findByText("Pick a workspace to see its agent.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /task/ })).toBeNull();
+    const next = renderHome([]);
+    expect(screen.getByText("2 of 3 done")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "New workspace" }));
+    expect(next.onNew).toHaveBeenCalled();
   });
 
   it("offers Resume for a run tess cut off, when its agent can resume", async () => {
-    render(
-      <Harness
-        api={fakeApi([
-          ws({ id: 1, slug: "cut", state: "exited", ended: "interrupted", exitCode: -1, agent: "aider" }),
-          ws({ id: 2, slug: "cut-plain", state: "exited", ended: "interrupted", exitCode: -1, agent: "plain" }),
-        ])}
-      />,
+    const resume = vi.fn(async () => ws({ id: 1, state: "running" }));
+    const props = renderHome(
+      [
+        ws({ id: 1, slug: "cut", state: "exited", ended: "interrupted", exitCode: -1, agent: "aider" }),
+        ws({ id: 2, slug: "cut-plain", state: "exited", ended: "interrupted", exitCode: -1, agent: "plain" }),
+      ],
+      { api: api({ resume }) },
     );
-    const input = await screen.findByRole("region", { name: "Needs your input" });
-    expect(within(input).getAllByText("Cut off when tess stopped")).toHaveLength(2);
-    expect(within(input).queryByRole("button", { name: "Resume cut-plain" })).toBeNull();
+    expect(screen.getAllByText("Cut off when tess stopped")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Resume cut-plain" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Resume cut" }));
+    await vi.waitFor(() => expect(props.onOpen).toHaveBeenCalledWith(1, "agent"));
+    expect(resume).toHaveBeenCalledWith(1);
+    expect(props.refresh).toHaveBeenCalled();
+  });
 
-    fireEvent.click(await within(input).findByRole("button", { name: "Resume cut" }));
-    const running = await screen.findByRole("region", { name: "Running" });
-    expect(within(running).getByText("cut")).toBeTruthy();
-    expect(screen.getByRole("heading", { level: 2, name: "cut" })).toBeTruthy();
+  it("counts what needs you", () => {
+    expect(needsYou(list)).toBe(3);
+    expect(needsYou([])).toBe(0);
   });
 });

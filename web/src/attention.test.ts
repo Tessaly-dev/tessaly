@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
-import { attention, groupForBoard, groupForHome, reason } from "./attention";
+import { attention, groupForBoard, groupForHome, nextStep, reason } from "./attention";
 import type { Workspace } from "./workspaces";
 
 function ws(over: Partial<Workspace>): Workspace {
@@ -9,7 +9,7 @@ function ws(over: Partial<Workspace>): Workspace {
 
 describe("attention", () => {
   it.each([
-    [{ state: "running", waiting: true }, "input", "Quiet for a while, probably waiting for you"],
+    [{ state: "running", waiting: true }, "input", "Quiet for a few seconds, probably waiting for your reply"],
     [{ state: "exited", ended: "interrupted", exitCode: -1 }, "input", "Cut off when tess stopped"],
     [{ state: "exited", ended: "exited", exitCode: 0 }, "review", "Finished"],
     [{ state: "exited", ended: "stopped", exitCode: -1 }, "review", "Stopped by you"],
@@ -73,5 +73,17 @@ describe("reason with a pull request", () => {
     const manual = ws({ state: "ready", prUrl: "https://github.com/a/b/pull/2" });
     expect(attention(manual)).toBe("review");
     expect(reason(manual)).toBe("Pull request open");
+  });
+});
+
+describe("nextStep", () => {
+  it("gives one action per stage", () => {
+    expect(nextStep(ws({ state: "running", waiting: true }))).toEqual({ label: "Reply", tab: "agent", primary: true });
+    expect(nextStep(ws({ state: "exited", exitCode: 0 }))).toEqual({ label: "Review changes", tab: "changes", primary: true });
+    expect(nextStep(ws({ state: "exited", exitCode: 0, prUrl: "https://github.com/a/b/pull/1" }))?.tab).toBe("pr");
+    expect(nextStep(ws({ state: "exited", exitCode: 2 }))?.label).toBe("See output");
+    expect(nextStep(ws({ state: "running" }))?.label).toBe("Watch");
+    expect(nextStep(ws({ state: "ready" }))?.label).toBe("Start agent");
+    expect(nextStep(ws({ state: "archived" }))).toBeNull();
   });
 });

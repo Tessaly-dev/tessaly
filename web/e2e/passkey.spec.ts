@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { binary, startDaemon, type Daemon } from "./daemon";
+import { settings } from "./ui";
 
 const port = 47_905;
 let daemon: Daemon;
@@ -39,7 +40,7 @@ test("add a passkey, sign in with it, and remove it", async ({ page, context }) 
   await page.goto(`${local}/#token=${daemon.token}`);
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 
-  await page.getByRole("tab", { name: "Passkeys" }).click();
+  await settings(page, "Sign-in and passkeys");
   await expect(page.getByText("No passkeys yet.")).toBeVisible();
   await page.getByLabel("Passkey name").fill("E2E key");
   await page.getByRole("button", { name: "Add a passkey" }).click();
@@ -66,7 +67,7 @@ test("add a passkey, sign in with it, and remove it", async ({ page, context }) 
   await other.close();
 
   // A passkey sign-in is a fresh check, so removing needs no new prompt.
-  await page.getByRole("tab", { name: "Passkeys" }).click();
+  await settings(page, "Sign-in and passkeys");
   const row = page.getByRole("listitem").filter({ hasText: "E2E key" });
   await expect(row).toContainText("last used");
   await row.getByRole("button", { name: "Remove E2E key" }).click();
@@ -85,7 +86,7 @@ test("tess auth reset removes passkeys and ends sessions", async ({ page, contex
 
   const local = `http://localhost:${port}`;
   await page.goto(`${local}/#token=${daemon.token}`);
-  await page.getByRole("tab", { name: "Passkeys" }).click();
+  await settings(page, "Sign-in and passkeys");
   await page.getByRole("button", { name: "Add a passkey" }).click();
   await expect(page.getByRole("listitem").filter({ hasText: "Passkey" })).toBeVisible();
 
@@ -111,7 +112,7 @@ test("tess auth reset removes passkeys and ends sessions", async ({ page, contex
   await expect(page.getByRole("alert")).toContainText("Sign-in was reset from the host");
   await page.getByRole("button", { name: "Dismiss" }).click();
   await expect(page.getByRole("alert")).toHaveCount(0);
-  await page.getByRole("tab", { name: "Passkeys" }).click();
+  await settings(page, "Sign-in and passkeys");
   await expect(page.getByText("No passkeys yet.")).toBeVisible();
 
   // The reset token works once, so the form no longer offers it.

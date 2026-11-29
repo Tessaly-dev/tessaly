@@ -183,7 +183,7 @@ export function AgentSettings({ api, passkeys, onChange }: Props) {
           becomes the path of a file that holds it. Tessaly never uses a shell, so <code>|</code>, <code>&&</code> and{" "}
           <code>$VAR</code> mean nothing special.
         </p>
-        <button type="submit" disabled={busy}>
+        <button type="submit" className="primary" disabled={busy}>
           {form.editing ? "Save changes" : "Add agent"}
         </button>{" "}
         {form.editing && (

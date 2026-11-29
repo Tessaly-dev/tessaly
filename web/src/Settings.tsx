@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: Apache-2.0
+import { AgentSettings } from "./AgentSettings";
+import { Passkeys } from "./Passkeys";
+import { UpdateSettings } from "./Updates";
+import type { AgentsApi } from "./agentsApi";
+import type { PasskeyApi } from "./passkey";
+import type { UpdateStatus, UpdatesApi } from "./updatesApi";
+
+export type Section = "agents" | "signin" | "updates";
+
+const sections: { key: Section; label: string }[] = [
+  { key: "agents", label: "Agents" },
+  { key: "signin", label: "Sign-in and passkeys" },
+  { key: "updates", label: "Updates" },
+];
+
+type Props = {
+  section: Section;
+  onSection: (s: Section) => void;
+  agents: AgentsApi;
+  passkeys: PasskeyApi;
+  updates: UpdatesApi;
+  update: UpdateStatus | null;
+  onUpdate: (s: UpdateStatus) => void;
+  onAgentsChange: () => void;
+};
+
+// Settings shows one section at a time, picked from the list beside it.
+export function Settings({ section, onSection, agents, passkeys, updates, update, onUpdate, onAgentsChange }: Props) {
+  return (
+    <div className="page settings">
+      <nav className="subnav" aria-label="Settings sections">
+        <h1>Settings</h1>
+        {sections.map((s) => (
+          <button
+            key={s.key}
+            type="button"
+            aria-current={section === s.key ? "page" : undefined}
+            onClick={() => onSection(s.key)}
+          >
+            {s.label}
+          </button>
+        ))}
+      </nav>
+      <div className="settings-body">
+        {section === "agents" && <AgentSettings api={agents} passkeys={passkeys} onChange={onAgentsChange} />}
+        {section === "signin" && <Passkeys api={passkeys} />}
+        {section === "updates" && <UpdateSettings api={updates} status={update} onChange={onUpdate} />}
+      </div>
+    </div>
+  );
+}

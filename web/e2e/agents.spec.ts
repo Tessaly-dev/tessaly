@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { startDaemon, type Daemon } from "./daemon";
+import { addRepo, go, newWorkspace, settings as settings_ } from "./ui";
 
 let daemon: Daemon;
 let bin: string;
@@ -27,22 +28,16 @@ test("set up agents in Settings and run one, with no config file or restart", as
   await page.goto(`${daemon.url}/#token=${daemon.token}`);
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 
-  await page.getByRole("tab", { name: "Repositories" }).click();
-  await page.getByLabel("Repository folder").fill(daemon.repo);
-  await page.getByRole("button", { name: "Add repository" }).click();
-  await expect(page.getByRole("listitem").filter({ hasText: daemon.repo })).toBeVisible();
+  await addRepo(page, daemon.repo);
 
   // A new install has no agents. The workspace sends you to Settings.
-  await page.getByRole("tab", { name: "Home" }).click();
-  await page.getByLabel("Workspace name").fill("First task");
-  await page.getByRole("button", { name: "Create workspace" }).click();
-  const detail = page.getByRole("region", { name: "Workspace" });
-  await expect(detail.getByText("No agents set up yet.")).toBeVisible();
-  await detail.getByRole("button", { name: "Set up an agent" }).click();
-  await expect(page.getByRole("tab", { name: "Settings" })).toHaveAttribute("aria-selected", "true");
+  await newWorkspace(page, "first-task");
+  await expect(page.getByText("No agents set up yet.")).toBeVisible();
+  await page.getByRole("button", { name: "Set up an agent" }).click();
+  await expect(page.getByRole("button", { name: "Agents" })).toHaveAttribute("aria-current", "page");
 
   // The installed CLI shows with where it was found. One click adds it.
-  const settings = page.getByRole("tabpanel", { name: "Settings" });
+  const settings = page.getByRole("main");
   const found = settings.getByRole("list", { name: "Agent CLIs found on this machine" });
   await expect(found).toContainText(path.join(bin, "claude"));
   await found.getByRole("button", { name: "Add Claude Code" }).click();
@@ -64,16 +59,17 @@ test("set up agents in Settings and run one, with no config file or restart", as
   await expect(agents.getByRole("listitem").filter({ hasText: "custom" })).toBeVisible();
 
   // Both agents run straight away, with no restart.
-  await page.getByRole("tab", { name: "Home" }).click();
-  await detail.getByLabel("Agent").selectOption("claude");
-  await detail.getByLabel("Prompt").fill("fix the login; rm -rf ~");
-  await detail.getByRole("button", { name: "Start agent" }).click();
+  await go(page, "Home");
+  await page.getByRole("button", { name: "Start agent: first-task" }).click();
+  await page.getByRole("combobox", { name: "Agent" }).selectOption("claude");
+  await page.getByLabel("What should the agent do?").fill("fix the login; rm -rf ~");
+  await page.getByRole("button", { name: "Start agent" }).click();
   await expect(page.locator(".xterm-rows")).toContainText("fake claude: fix the login; rm -rf ~");
-  await detail.getByRole("button", { name: "Stop agent" }).click();
-  await expect(detail.getByRole("button", { name: "Start agent" })).toBeVisible();
+  await page.getByRole("button", { name: "Stop agent" }).click();
+  await expect(page.getByRole("button", { name: "Start agent" })).toBeVisible();
 
   // Edit the custom agent, then remove it.
-  await page.getByRole("tab", { name: "Settings" }).click();
+  await settings_(page, "Agents");
   await settings.getByRole("button", { name: "Edit custom" }).click();
   await expect(settings.getByLabel("Name")).toBeDisabled();
   await settings.getByLabel("Resume command, optional").fill("sh\n-c\necho resumed; exec cat");
@@ -85,6 +81,6 @@ test("set up agents in Settings and run one, with no config file or restart", as
   // Agents added in the UI stay after a restart.
   await daemon.restart();
   await page.goto(`${daemon.url}/#token=${daemon.token}`);
-  await page.getByRole("tab", { name: "Settings" }).click();
+  await settings_(page, "Agents");
   await expect(agents).toContainText("claude {prompt}");
 });

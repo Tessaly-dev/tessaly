@@ -3,6 +3,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, test } from "@playwright/test";
 import { startDaemon, type Daemon } from "./daemon";
+import { go, settings } from "./ui";
 
 let daemon: Daemon;
 let releases: Server;
@@ -57,8 +58,8 @@ test("shows a new version, links to the changelog, and turns off", async ({ page
   await expect(link).toHaveAttribute("href", "https://tessaly.dev/changelog/#v999.0.2");
   await expect(link).toHaveAttribute("target", "_blank");
 
-  // The notice blocks nothing: the tabs still work under it.
-  await page.getByRole("tab", { name: "Repositories" }).click();
+  // The notice blocks nothing: the menu still works under it.
+  await go(page, "Repositories");
   await expect(page.getByLabel("Repository folder")).toBeVisible();
 
   // Dismiss hides it for this version, across reloads.
@@ -72,7 +73,7 @@ test("shows a new version, links to the changelog, and turns off", async ({ page
   await page.evaluate(() => window.localStorage.removeItem("tessaly.updateDismissed"));
   await page.reload();
   await expect(page.getByText("is available")).toBeVisible();
-  await page.getByRole("tab", { name: "Settings" }).click();
+  await settings(page, "Updates");
   const box = page.getByRole("checkbox", { name: "Tell me when a new version is out" });
   await expect(box).toBeChecked();
   await box.uncheck();
@@ -83,7 +84,7 @@ test("shows a new version, links to the changelog, and turns off", async ({ page
   const before = requests;
   await page.goto(`${daemon.url}/#token=${daemon.token}`);
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
-  await page.getByRole("tab", { name: "Settings" }).click();
+  await settings(page, "Updates");
   await expect(box).not.toBeChecked();
   await expect(page.getByText("is available")).toHaveCount(0);
   expect(requests, "a daemon with checks off asks for no releases").toBe(before);

@@ -3,6 +3,7 @@ import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { startDaemon, type Daemon } from "./daemon";
+import { addRepo, newWorkspace } from "./ui";
 
 let daemon: Daemon;
 
@@ -19,16 +20,12 @@ test("review a workspace's changes", async ({ page }) => {
   page.on("pageerror", (e) => errors.push(e.message));
 
   await page.goto(`${daemon.url}/#token=${daemon.token}`);
-  await page.getByRole("tab", { name: "Repositories" }).click();
-  await page.getByLabel("Repository folder").fill(daemon.repo);
-  await page.getByRole("button", { name: "Add repository" }).click();
-  await page.getByRole("tab", { name: "Home" }).click();
-  await page.getByLabel("Workspace name").fill("add-readme");
-  await page.getByRole("button", { name: "Create workspace" }).click();
-  await expect(page.getByRole("region", { name: "Workspace" }).getByRole("heading", { name: "add-readme" })).toBeVisible();
+  await addRepo(page, daemon.repo);
+  await newWorkspace(page, "add-readme");
 
+  // The Changes tab loads the diff when it opens.
+  await page.getByRole("tab", { name: "Changes" }).click();
   const changes = page.getByRole("region", { name: "Changes" });
-  await changes.getByRole("button", { name: "Review changes" }).click();
   await expect(changes.getByText("No changes yet.")).toBeVisible();
 
   // Stand in for an agent: write a file into the workspace's worktree.

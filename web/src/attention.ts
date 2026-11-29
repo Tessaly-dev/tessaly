@@ -6,12 +6,46 @@ export type Attention = "input" | "review" | "failed" | "running" | "idle" | "ar
 
 // The home list shows these groups, in this order. Archived work is left out.
 export const homeGroups: { key: Attention; title: string }[] = [
-  { key: "input", title: "Needs your input" },
+  { key: "input", title: "Waiting for your reply" },
   { key: "review", title: "Ready to review" },
   { key: "failed", title: "Failed" },
-  { key: "running", title: "Running" },
+  { key: "running", title: "Working" },
   { key: "idle", title: "Not started" },
 ];
+
+// statusText is the short label on a workspace's status chip.
+export const statusText: Record<Attention, string> = {
+  input: "Waiting for you",
+  review: "Ready to review",
+  failed: "Failed",
+  running: "Working",
+  idle: "Not started",
+  archived: "Archived",
+};
+
+// WorkspaceTab is a view of one workspace.
+export type WorkspaceTab = "agent" | "changes" | "pr";
+
+// nextStep is the one action that moves a workspace forward, and the tab it
+// opens. Archived work has none.
+export function nextStep(ws: Workspace): { label: string; tab: WorkspaceTab; primary: boolean } | null {
+  switch (attention(ws)) {
+    case "input":
+      return { label: "Reply", tab: "agent", primary: true };
+    case "review":
+      return ws.prUrl
+        ? { label: "See pull request", tab: "pr", primary: false }
+        : { label: "Review changes", tab: "changes", primary: true };
+    case "failed":
+      return { label: "See output", tab: "agent", primary: false };
+    case "running":
+      return { label: "Watch", tab: "agent", primary: false };
+    case "idle":
+      return { label: "Start agent", tab: "agent", primary: false };
+    default:
+      return null;
+  }
+}
 
 export function attention(ws: Workspace): Attention {
   switch (ws.state) {
@@ -39,7 +73,7 @@ export function reason(ws: Workspace): string {
     case "ready":
       return ws.prUrl ? prReason(ws) : "No agent has run yet";
     case "running":
-      return ws.waiting ? "Quiet for a while, probably waiting for you" : "Working";
+      return ws.waiting ? "Quiet for a few seconds, probably waiting for your reply" : "Working";
     case "failed":
       return ws.error || "Failed";
     case "archived":
@@ -77,8 +111,8 @@ export function groupForHome(list: Workspace[]): { key: Attention; title: string
 // The board shows every stage as a column, in the order work moves through.
 export const boardColumns: { key: Attention; title: string }[] = [
   { key: "idle", title: "Not started" },
-  { key: "running", title: "Running" },
-  { key: "input", title: "Needs your input" },
+  { key: "running", title: "Working" },
+  { key: "input", title: "Waiting for you" },
   { key: "review", title: "Ready to review" },
   { key: "failed", title: "Failed" },
   { key: "archived", title: "Archived" },

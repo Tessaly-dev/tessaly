@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { expect, test } from "@playwright/test";
 import { startDaemon, type Daemon } from "./daemon";
+import { addRepo, newWorkspace, settings } from "./ui";
 
 const port = 47_906;
 const publicURL = `http://tess.test:${port}`;
@@ -30,22 +31,14 @@ test("the UI and the terminal work at public_url", async ({ page }) => {
   await page.goto(`${publicURL}/#token=${daemon.token}`);
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 
-  await page.getByRole("tab", { name: "Repositories" }).click();
-  await page.getByLabel("Repository folder").fill(daemon.repo);
-  await page.getByRole("button", { name: "Add repository" }).click();
-  await expect(page.getByRole("listitem").filter({ hasText: daemon.repo })).toBeVisible();
+  await addRepo(page, daemon.repo);
 
   // The terminal's WebSocket passes the Origin check on the public host.
-  await page.getByRole("tab", { name: "Home" }).click();
-  await page.getByLabel("Workspace name").fill("Public name");
-  await page.getByRole("button", { name: "Create workspace" }).click();
-  const detail = page.getByRole("region", { name: "Workspace" });
-  await detail.getByLabel("Prompt").fill("hello from a VPN name");
-  await detail.getByRole("button", { name: "Start agent" }).click();
+  await newWorkspace(page, "public-name", "hello from a VPN name");
   await expect(page.locator(".xterm-rows")).toContainText("task: hello from a VPN name");
 
-  // Passkeys need https, so the Passkeys tab points to localhost.
-  await page.getByRole("tab", { name: "Passkeys" }).click();
+  // Passkeys need https, so Sign-in and passkeys points to localhost.
+  await settings(page, "Sign-in and passkeys");
   await expect(page.getByRole("link", { name: `http://localhost:${port}` })).toBeVisible();
   expect(errors).toEqual([]);
 });

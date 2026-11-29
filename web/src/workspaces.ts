@@ -35,7 +35,7 @@ export type ChecksSummary = {
 
 // resume, when set, is the command that picks up the agent's last session.
 // source is "config" for agents from config.toml and "ui" for agents added
-// on the Settings tab.
+// in Settings.
 export type Agent = { name: string; command: string[]; resume?: string[]; source?: "config" | "ui" };
 
 export type WorkspacesApi = {
@@ -111,4 +111,10 @@ export function slugify(title: string): string {
     .replace(/^-+/, "")
     .slice(0, 48)
     .replace(/-+$/, "");
+}
+
+// nameFromTask suggests a workspace name from the first words of a task, so
+// "Fix the login redirect loop after..." becomes "fix-the-login-redirect-loop".
+export function nameFromTask(task: string): string {
+  return slugify(task.trim().split(/\s+/).slice(0, 5).join(" "));
 }

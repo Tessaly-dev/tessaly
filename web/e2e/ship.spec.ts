@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { startDaemon, type Daemon } from "./daemon";
+import { addRepo, go, group, newWorkspace } from "./ui";
 
 let daemon: Daemon;
 let fakeBin: string;
@@ -53,13 +54,8 @@ test("open a pull request from a workspace", async ({ page }) => {
   git("config", "user.email", "e2e@example.com");
 
   await page.goto(`${daemon.url}/#token=${daemon.token}`);
-  await page.getByRole("tab", { name: "Repositories" }).click();
-  await page.getByLabel("Repository folder").fill(daemon.repo);
-  await page.getByRole("button", { name: "Add repository" }).click();
-  await page.getByRole("tab", { name: "Home" }).click();
-  await page.getByLabel("Workspace name").fill("add-readme");
-  await page.getByRole("button", { name: "Create workspace" }).click();
-  await expect(page.getByRole("region", { name: "Workspace" }).getByRole("heading", { name: "add-readme" })).toBeVisible();
+  await addRepo(page, daemon.repo);
+  await newWorkspace(page, "add-readme");
 
   // Stand in for an agent: write a file into the workspace's worktree.
   const key = await page.evaluate(() => localStorage.getItem("tessaly.sessionKey"));
@@ -67,6 +63,7 @@ test("open a pull request from a workspace", async ({ page }) => {
   const [ws] = (await res.json()) as { path: string }[];
   writeFileSync(path.join(ws.path, "README.md"), "# Demo\n");
 
+  await page.getByRole("tab", { name: "Pull request" }).click();
   const pr = page.getByRole("region", { name: "Pull request" });
   await expect(pr.getByLabel("Title")).toHaveValue("Add readme");
   await pr.getByLabel("Description").fill("Adds a README.");
@@ -87,9 +84,11 @@ test("open a pull request from a workspace", async ({ page }) => {
   const checks = pr.getByRole("region", { name: "Checks" });
   await expect(checks).toContainText("Some checks failed");
   await expect(checks.getByRole("listitem")).toHaveText(["Failed E2E", "Passed Go tests"]);
-  await expect(page.getByRole("region", { name: "Ready to review" })).toContainText("Pull request open, checks failing");
+  await go(page, "Home");
+  await expect(group(page, "Ready to review")).toContainText("Pull request open, checks failing");
 
   // Further changes push to the same pull request.
+  await page.getByRole("button", { name: "See pull request: add-readme" }).click();
   await expect(pr.getByRole("button", { name: "Push changes" })).toBeVisible();
 
   expect(errors).toEqual([]);

@@ -22,7 +22,7 @@ export function useWorkspaces(api: WorkspacesApi) {
     }
   }, [api]);
 
-  // reloadAgents runs at start and after a change on the Settings tab.
+  // reloadAgents runs at start and after a change in Settings.
   const reloadAgents = useCallback(() => {
     api
       .agents()

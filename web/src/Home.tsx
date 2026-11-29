@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useState } from "react";
-import { AgentPanel } from "./AgentPanel";
-import { Changes } from "./Changes";
-import { groupForHome, reason } from "./attention";
-import { NewWorkspace } from "./NewWorkspace";
-import { Ship } from "./Ship";
+import { Board } from "./Board";
+import { FirstRun } from "./FirstRun";
+import { attention, groupForHome, nextStep, reason, type WorkspaceTab } from "./attention";
+import { titleFromSlug } from "./shipApi";
 import type { Repo } from "./reposApi";
 import type { Agent, Workspace, WorkspacesApi } from "./workspaces";
+
+export type HomeMode = "list" | "board";
 
 type Props = {
   list: Workspace[] | null;
@@ -14,41 +15,43 @@ type Props = {
   agents: Agent[];
   api: WorkspacesApi;
   refresh: () => Promise<void>;
-  selected: number | null;
-  onSelect: (id: number | null) => void;
-  // onSetUpAgents opens the Settings tab, where agents are added.
-  onSetUpAgents?: () => void;
+  mode: HomeMode;
+  onMode: (mode: HomeMode) => void;
+  // onOpen shows a workspace on the given tab.
+  onOpen: (id: number, tab: WorkspaceTab) => void;
+  onNew: () => void;
+  onAddRepo: () => void;
+  onSetUpAgents: () => void;
 };
 
-// Home lists work by what needs you: agents waiting for input, finished work
-// to review, failed runs, then running agents. The chosen workspace opens
-// beside the list with its live terminal.
-export function Home({ list, repos, agents, api, refresh, selected, onSelect, onSetUpAgents }: Props) {
-  const [error, setError] = useState<string | null>(null);
-  const [showNew, setShowNew] = useState(false);
-  const groups = groupForHome(list ?? []);
-  const repoName = (id: number) => repos.find((r) => r.id === id)?.name ?? `repo ${id}`;
-  const open = list?.find((w) => w.id === selected && w.state !== "archived");
+// needsYou counts the workspaces that wait on you: a reply, a review or a
+// failed run.
+export function needsYou(list: Workspace[]): number {
+  return list.filter((w) => ["input", "review", "failed"].includes(attention(w))).length;
+}
 
-  // canResume reports whether the agent of ws's last run has a resume command.
-  const canResume = (ws: Workspace) => (agents.find((a) => a.name === ws.agent)?.resume?.length ?? 0) > 0;
+// Home lists work by what needs you, most urgent first, each with the one
+// action that moves it on. The board shows the same work by stage.
+export function Home({ list, repos, agents, api, refresh, mode, onMode, onOpen, onNew, onAddRepo, onSetUpAgents }: Props) {
+  const [error, setError] = useState<string | null>(null);
+  const repoName = (id: number) => repos.find((r) => r.id === id)?.name ?? `repo ${id}`;
+
+  if (list === null) return <p className="hint">Loading...</p>;
+  if (list.length === 0)
+    return (
+      <FirstRun hasAgents={agents.length > 0} hasRepos={repos.length > 0} onSetUpAgents={onSetUpAgents} onAddRepo={onAddRepo} onNew={onNew} />
+    );
+
+  const groups = groupForHome(list);
+  const working = list.filter((w) => attention(w) === "running").length;
+  const canResume = (ws: Workspace) =>
+    ws.state === "exited" && ws.ended === "interrupted" && (agents.find((a) => a.name === ws.agent)?.resume?.length ?? 0) > 0;
 
   async function resume(ws: Workspace) {
     setError(null);
     try {
       await api.resume(ws.id);
-      onSelect(ws.id);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
-    await refresh();
-  }
-
-  async function archive(ws: Workspace) {
-    setError(null);
-    try {
-      await api.archive(ws.id);
-      onSelect(null);
+      onOpen(ws.id, "agent");
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -56,100 +59,75 @@ export function Home({ list, repos, agents, api, refresh, selected, onSelect, on
   }
 
   return (
-    <div className="home">
-      <section aria-labelledby="needs-title" className="needs">
-        <h2 id="needs-title">Your work</h2>
-        {error && !open && <p role="alert">{error}</p>}
-        {list && groups.length === 0 && <p className="hint">Nothing here yet. Create a workspace below.</p>}
-        {groups.map((g) => (
-          <section key={g.key} aria-label={g.title} className={`group group-${g.key}`}>
-            <h3>
-              {g.title} <span className="count">{g.items.length}</span>
-            </h3>
-            <ul>
-              {g.items.map((w) => (
-                <li key={w.id}>
-                  <button
-                    type="button"
-                    className="item"
-                    aria-current={w.id === open?.id}
-                    onClick={() => onSelect(w.id)}
-                  >
-                    <strong>{w.slug}</strong>
-                    <span className="item-meta">
-                      {repoName(w.repoId)}
-                      {w.agent && ` · ${w.agent}`}
-                    </span>
-                    <span className="item-reason">{reason(w)}</span>
-                  </button>
-                  {w.ended === "interrupted" && w.state === "exited" && canResume(w) && (
-                    <button type="button" className="resume" onClick={() => void resume(w)} aria-label={`Resume ${w.slug}`}>
-                      Resume
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
-        <div className="new">
-          {list?.length !== 0 && (
-            <button type="button" aria-expanded={showNew} onClick={() => setShowNew(!showNew)}>
-              New workspace
-            </button>
-          )}
-          {(showNew || list?.length === 0) && (
-            <NewWorkspace
-              repos={repos}
-              api={api}
-              onCreated={(ws) => {
-                setShowNew(false);
-                onSelect(ws.id);
-                void refresh();
-              }}
-            />
-          )}
+    <div className="page">
+      <header className="page-head">
+        <div className="page-title">
+          <h1>{mode === "list" ? "Needs you" : "All work"}</h1>
+          <p className="muted">
+            {needsYou(list)} need you. {working} working.
+          </p>
         </div>
-      </section>
+        <div className="seg" role="group" aria-label="View">
+          <button type="button" aria-pressed={mode === "list"} onClick={() => onMode("list")}>
+            List
+          </button>
+          <button type="button" aria-pressed={mode === "board"} onClick={() => onMode("board")}>
+            Board
+          </button>
+        </div>
+      </header>
+      {error && <p role="alert">{error}</p>}
 
-      <section aria-label="Workspace" className="detail">
-        {open ? (
-          <>
-            <header>
-              <h2>{open.slug}</h2>
-              <p className="hint">
-                {repoName(open.repoId)} · <code>{open.branch}</code> · <span className="state">{open.state}</span>
-              </p>
-              <p className="item-reason">{reason(open)}</p>
-              {open.state !== "running" && open.state !== "creating" && (
-                <button type="button" onClick={() => void archive(open)} aria-label={`Archive ${open.slug}`}>
-                  Archive
-                </button>
-              )}
-              {error && <p role="alert">{error}</p>}
-            </header>
-            {open.state !== "creating" && open.state !== "failed" && (
-              // key resets the start form when you switch workspaces.
-              <AgentPanel
-                key={open.id}
-                ws={open}
-                agents={agents}
-                api={api}
-                onChange={refresh}
-                onSetUpAgents={onSetUpAgents}
-              />
-            )}
-            {open.state !== "creating" && open.state !== "failed" && (
-              <>
-                <Changes key={`changes-${open.id}`} workspaceId={open.id} />
-                <Ship key={`ship-${open.id}`} ws={open} onChange={refresh} />
-              </>
-            )}
-          </>
-        ) : (
-          <p className="hint">Pick a workspace to see its agent.</p>
-        )}
-      </section>
+      {mode === "board" ? (
+        <Board list={list} repos={repos} onOpen={(id) => onOpen(id, "agent")} />
+      ) : (
+        <div className="groups">
+          {groups.length === 0 && <p className="hint">Nothing needs you. Archived work shows on the board.</p>}
+          {groups.map((g) => (
+            <section key={g.key} aria-labelledby={`group-${g.key}`} className={`group group-${g.key}`}>
+              <h2 id={`group-${g.key}`}>
+                {g.title} <span className="count">{g.items.length}</span>
+              </h2>
+              <ul>
+                {g.items.map((w) => {
+                  const step = nextStep(w);
+                  return (
+                    <li key={w.id} className="row">
+                      <span className={`dot dot-${g.key}`} aria-hidden="true" />
+                      <div className="row-body">
+                        <button type="button" className="row-title" onClick={() => onOpen(w.id, step?.tab ?? "agent")}>
+                          {titleFromSlug(w.slug)}
+                        </button>
+                        <span className="row-meta">
+                          {repoName(w.repoId)} · <code>{w.branch}</code>
+                          {w.agent && ` · ${w.agent}`}
+                        </span>
+                        <span className="row-reason">{reason(w)}</span>
+                      </div>
+                      {canResume(w) ? (
+                        <button type="button" className="primary" onClick={() => void resume(w)} aria-label={`Resume ${w.slug}`}>
+                          Resume
+                        </button>
+                      ) : (
+                        step && (
+                          <button
+                            type="button"
+                            className={step.primary ? "primary" : undefined}
+                            onClick={() => onOpen(w.id, step.tab)}
+                            aria-label={`${step.label}: ${w.slug}`}
+                          >
+                            {step.label}
+                          </button>
+                        )
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

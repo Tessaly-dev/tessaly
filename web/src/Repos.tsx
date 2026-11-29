@@ -49,7 +49,8 @@ export function Repos({ api = defaultApi, onChange }: Props) {
 
   return (
     <section aria-labelledby="repos-title">
-      <h2 id="repos-title">Repositories</h2>
+      <h1 id="repos-title">Repositories</h1>
+      <p className="muted">The git repositories agents work in. Each workspace is a copy of one, on its own branch.</p>
       {repos === null && !error && <p>Loading...</p>}
       {repos?.length === 0 && <p>No repositories yet. Add one by its folder path.</p>}
       {repos && repos.length > 0 && (
@@ -75,7 +76,7 @@ export function Repos({ api = defaultApi, onChange }: Props) {
             spellCheck={false}
           />
         </label>
-        <button type="submit">Add repository</button>
+        <button type="submit" className="primary">Add repository</button>
       </form>
       {error && <p role="alert">{error}</p>}
     </section>
