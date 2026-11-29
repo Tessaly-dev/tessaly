@@ -39,4 +39,20 @@ describe("Board", () => {
     // Archived work has no agent to open, so its card is not a button.
     expect(within(screen.getByRole("region", { name: "Archived" })).queryByRole("button")).toBeNull();
   });
+
+  it("shows the checks of an open pull request on its card", () => {
+    const list = [
+      ws({
+        id: 4,
+        slug: "shipped",
+        state: "exited",
+        exitCode: 0,
+        prUrl: "https://github.com/a/b/pull/1",
+        checks: { state: "pending", prState: "open", updatedAt: "" },
+      }),
+    ];
+    render(<Board list={list} repos={repos} onOpen={vi.fn()} />);
+    const column = screen.getByRole("region", { name: "Ready to review" });
+    expect(within(column).getByRole("img", { name: "Checks running" })).toBeTruthy();
+  });
 });

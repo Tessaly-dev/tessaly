@@ -3,6 +3,7 @@ import { groupForBoard, reason } from "./attention";
 import { titleFromSlug } from "./shipApi";
 import type { Repo } from "./reposApi";
 import type { Workspace } from "./workspaces";
+import { CheckDot } from "./CheckDot";
 
 type Props = {
   list: Workspace[] | null;
@@ -39,6 +40,7 @@ export function Board({ list, repos, onOpen }: Props) {
                     <span className="row-meta">
                       {repoName(w.repoId)}
                       {w.agent && ` · ${w.agent}`}
+                      <CheckDot ws={w} />
                     </span>
                     <span className="row-reason">{reason(w)}</span>
                   </button>

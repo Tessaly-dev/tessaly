@@ -88,8 +88,12 @@ test("open a pull request from a workspace", async ({ page }) => {
   const checks = pr.getByRole("region", { name: "Checks" });
   await expect(checks).toContainText("Some checks failed");
   await expect(checks.getByRole("listitem")).toHaveText(["Failed E2E", "Passed Go tests"]);
+  // A status icon shows them in the sidebar and on the home row too.
+  const sidebar = page.getByRole("navigation", { name: "Workspaces" });
+  await expect(sidebar.getByRole("img", { name: "Checks failing" })).toBeVisible();
   await go(page, "Home");
   await expect(group(page, "Ready to review")).toContainText("Pull request open, checks failing");
+  await expect(group(page, "Ready to review").getByRole("img", { name: "Checks failing" })).toBeVisible();
 
   // Further changes push to the same pull request.
   await page.getByRole("button", { name: "See pull request: add-readme" }).click();

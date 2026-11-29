@@ -43,6 +43,10 @@ How often it asks:
 
 The status lives in memory. If gh cannot answer, the workspace keeps the last status with the error. Archived workspaces are not checked.
 
+### In the UI
+
+`GET /api/v1/workspaces` returns each workspace's status as `checks`. The Pull request tab lists every check with its link. `web/src/CheckDot.tsx` shows a small icon for the overall state on each home row, board card and sidebar entry: a tick for passed, a cross for failing and an open ring while checks run. Each state has its own shape and an `aria-label`, so it reads without colour. The icon shows only for an open pull request that has checks, and its label adds "last update failed" while gh cannot answer. The UI reloads the list every 2 seconds, so the icon changes as soon as the daemon's status does, without extra calls to GitHub.
+
 ## Rate limits
 
 GitHub gives a signed-in user 5,000 API calls an hour, shared with every other tool on the same sign-in. `forge.Budget` caps Tessaly's background calls, such as check status, at 600 an hour (`forge.DefaultPerHour`). Calls you start, such as opening a pull request, count toward the cap but are never refused for it. When gh reports a rate limit, every call stops for 15 minutes. A skipped call returns `forge.ErrRateLimited`, which shows as the status error.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useState } from "react";
 import { Board } from "./Board";
+import { CheckDot } from "./CheckDot";
 import { FirstRun } from "./FirstRun";
 import { attention, groupForHome, nextStep, reason, type Attention, type WorkspaceTab } from "./attention";
 import { titleFromSlug } from "./shipApi";
@@ -117,6 +118,7 @@ export function Home({ list, repos, agents, api, refresh, mode, onMode, onOpen, 
                           {repoName(w.repoId)} · <code>{w.branch}</code>
                           {w.agent && ` · ${w.agent}`}
                         </span>
+                        <CheckDot ws={w} />
                         <span className="row-reason">{reason(w)}</span>
                       </div>
                       {canResume(w) ? (

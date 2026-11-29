@@ -28,6 +28,8 @@ export type Check = { name: string; bucket: "pass" | "fail" | "pending" | "skipp
 export type ChecksSummary = {
   state?: "pass" | "fail" | "pending" | "none";
   checks?: Check[] | null;
+  // The pull request's state: "open", "merged" or "closed".
+  prState?: "open" | "merged" | "closed";
   // Why the last update failed. The previous checks stay.
   error?: string;
   updatedAt: string;
