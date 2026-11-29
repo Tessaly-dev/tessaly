@@ -21,6 +21,7 @@ import { passkeyApi, type LoginOptions, type PasskeyApi } from "./passkey";
 import { UpdateNotice } from "./Updates";
 import { updatesApi, type UpdateStatus, type UpdatesApi } from "./updatesApi";
 import { agentsApi, type AgentsApi } from "./agentsApi";
+import { CheckDot } from "./CheckDot";
 
 type HealthState =
   | { kind: "loading" }
@@ -334,6 +335,7 @@ function SignedIn({ repos, workspaces, passkeys, updates, agents, connected, sta
               >
                 <span className={`dot dot-${attention(w)}`} aria-hidden="true" />
                 <span className="side-name">{w.slug}</span>
+                <CheckDot ws={w} />
               </button>
             ))}
           </nav>

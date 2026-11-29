@@ -88,6 +88,30 @@ describe("Home", () => {
     expect(props.onOpen).toHaveBeenLastCalledWith(2, "changes");
   });
 
+  it("shows the checks of an open pull request on its row", () => {
+    renderHome([
+      ws({
+        id: 7,
+        slug: "shipped",
+        state: "exited",
+        exitCode: 0,
+        prUrl: "https://github.com/a/b/pull/1",
+        checks: { state: "fail", prState: "open", updatedAt: "" },
+      }),
+      ws({
+        id: 8,
+        slug: "merged",
+        state: "exited",
+        exitCode: 0,
+        prUrl: "https://github.com/a/b/pull/2",
+        checks: { state: "pass", prState: "merged", updatedAt: "" },
+      }),
+    ]);
+    const rows = screen.getAllByRole("listitem");
+    expect(within(rows[0]).getByRole("img", { name: "Checks failing" })).toBeTruthy();
+    expect(within(rows[1]).queryByRole("img")).toBeNull();
+  });
+
   it("switches to the board", () => {
     const props = renderHome(list, { mode: "board" });
     expect(screen.getByRole("heading", { level: 1, name: "All work" })).toBeTruthy();
