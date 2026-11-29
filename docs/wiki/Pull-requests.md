@@ -19,9 +19,33 @@ Tessaly's commits and pushes skip the repo's git hooks, such as `pre-commit` and
 
 Errors come back as `502` with the git or gh message, with any credentials in a remote URL hidden.
 
+## Code hosts
+
+`internal/forge` is the one place Tessaly talks to a code host. Features call the `forge.CodeHost` interface, which speaks in Tessaly actions (`OpenChange`, `ChangeStatus`) with plain types (`ChangeStatus`, `Check`), never in GitHub terms. A provider carries each action out. GitHub is the only provider today, through `gh`. GitLab and others add a provider without changing the callers.
+
+`forge.Auto` is the `CodeHost` the daemon uses. For each call it reads the repo's `origin` URL (`gitx.RemoteURL`), takes its host (`forge.RemoteHost`) and picks:
+
+- GitHub for `github.com`, `*.ghe.com`, and any host where `gh auth status --hostname=<host>` succeeds, such as GitHub Enterprise Server. A "no" from gh is remembered for 5 minutes, a "yes" until restart.
+- otherwise an error that wraps `forge.ErrUnsupported` and names the host. Local paths and `file://` remotes have no host, so they are unsupported too. Tests that push to a local bare repo set a GitHub `url` and a local `pushurl`.
+
+Add a provider by implementing `CodeHost` in its own file and adding its hosts to `Auto.For`. Use the host's official CLI where one exists, so Tessaly stores no token.
+
 ## Check status
 
-`internal/checks` asks gh for each open pull request's CI checks (`gh pr checks`) every minute, and right after each push. The status lives in memory, so it shows again a minute after `tess serve` starts. If gh cannot answer, the workspace keeps the last checks with the error. Archived workspaces are not checked.
+`internal/checks` asks the code host for each open pull request's status with one `gh pr view --json=state,mergeable,headRefOid,statusCheckRollup` call. That gives the checks, whether the pull request is open, merged or closed, and whether it has merge conflicts. Checks follow `gh pr checks`: a re-run check shows only its latest run, and at most 100 checks are kept.
+
+How often it asks:
+
+- every minute while any check runs, or while GitHub has not worked out merge conflicts yet
+- every 5 minutes once every check has finished
+- never again once the pull request is merged or closed, until the next push or restart
+- every pull request right after a push, and at start
+
+The status lives in memory. If gh cannot answer, the workspace keeps the last status with the error. Archived workspaces are not checked.
+
+## Rate limits
+
+GitHub gives a signed-in user 5,000 API calls an hour, shared with every other tool on the same sign-in. `forge.Budget` caps Tessaly's background calls, such as check status, at 600 an hour (`forge.DefaultPerHour`). Calls you start, such as opening a pull request, count toward the cap but are never refused for it. When gh reports a rate limit, every call stops for 15 minutes. A skipped call returns `forge.ErrRateLimited`, which shows as the status error.
 
 ## API
 

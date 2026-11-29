@@ -45,7 +45,7 @@ func (e *ShipError) Unwrap() error { return e.Err }
 // pushes its branch to Remote and opens a pull request with title and body.
 // Once a pull request is open, Ship only commits and pushes, and the pull
 // request picks up the new commits. It refuses while an agent runs.
-func (m *Manager) Ship(ctx context.Context, id int64, title, body string, f forge.Forge) (store.Workspace, error) {
+func (m *Manager) Ship(ctx context.Context, id int64, title, body string, f forge.CodeHost) (store.Workspace, error) {
 	title = strings.TrimSpace(title)
 	if title == "" || len(title) > MaxTitle || strings.ContainsAny(title, "\r\n") {
 		return store.Workspace{}, ErrBadTitle
@@ -82,7 +82,7 @@ func (m *Manager) Ship(ctx context.Context, id int64, title, body string, f forg
 	if ws.PRURL != "" {
 		return ws, nil
 	}
-	url, err := f.OpenPR(ctx, ws.Path, ws.Branch, title, body)
+	url, err := f.OpenChange(ctx, ws.Path, ws.Branch, title, body)
 	if err != nil {
 		return ws, &ShipError{"open pull request", err}
 	}

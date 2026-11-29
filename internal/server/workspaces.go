@@ -18,7 +18,7 @@ import (
 type workspaceHandlers struct {
 	store   *store.Store
 	manager *workspace.Manager
-	forge   forge.Forge
+	forge   forge.CodeHost
 	checks  *checks.Watcher
 }
 
