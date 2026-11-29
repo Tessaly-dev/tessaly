@@ -249,8 +249,10 @@ func TestBudget(t *testing.T) {
 	now := time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
 	b := NewBudget(2)
 	b.now = func() time.Time { return now }
-	if b.take(false) != nil || b.take(false) != nil {
-		t.Fatal("first two calls refused")
+	for i := range 2 {
+		if err := b.take(false); err != nil {
+			t.Fatalf("call %d refused: %v", i+1, err)
+		}
 	}
 	if err := b.take(false); !errors.Is(err, ErrRateLimited) {
 		t.Errorf("third background call: err = %v, want ErrRateLimited", err)
