@@ -1,55 +1,182 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useState, type FormEvent } from "react";
 import type { Repo } from "./reposApi";
-import { slugify, type Workspace, type WorkspacesApi } from "./workspaces";
+import { pick, remember } from "./remember";
+import { nameFromTask, slugify, type Agent, type WorkspacesApi } from "./workspaces";
 
 type Props = {
   repos: Repo[];
+  agents: Agent[];
   api: WorkspacesApi;
-  onCreated: (ws: Workspace) => void;
+  // onCreated opens the new workspace.
+  onCreated: (id: number) => void;
+  onCancel: () => void;
+  onAddRepo: () => void;
+  onSetUpAgents: () => void;
 };
 
-// NewWorkspace creates a workspace in a chosen repo.
-export function NewWorkspace({ repos, api, onCreated }: Props) {
-  const [repoId, setRepoId] = useState<number | null>(null);
-  const [name, setName] = useState("");
+// NewWorkspace creates a workspace from a task, and starts its agent on it.
+// The name and branch come from the task, and can be changed under More
+// options. The repository and agent default to the ones used last.
+export function NewWorkspace({ repos, agents, api, onCreated, onCancel, onAddRepo, onSetUpAgents }: Props) {
+  const [task, setTask] = useState("");
+  const [repoName, setRepoName] = useState("");
+  const [agentName, setAgentName] = useState("");
+  const [name, setName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  if (repos.length === 0) return <p className="hint">Add a repository to start a workspace.</p>;
-  // Pick the first repo until the user picks one, and drop a removed one.
-  const selected = repos.find((r) => r.id === repoId) ?? repos[0];
+  const repo = repos.find((r) => r.name === repoName) ?? pick(repos, "repo");
+  const agent = agents.find((a) => a.name === agentName) ?? pick(agents, "agent");
+  const slug = slugify(name ?? nameFromTask(task));
 
-  async function create(e: FormEvent) {
-    e.preventDefault();
+  async function create(start: boolean) {
+    if (!repo) return;
+    if (!slug) {
+      setError("Describe the task, or give the workspace a name under More options.");
+      return;
+    }
+    setBusy(true);
     setError(null);
     try {
-      const ws = await api.create(selected.id, slugify(name));
-      setName("");
-      onCreated(ws);
+      const ws = await api.create(repo.id, slug);
+      remember("repo", repo.name);
+      if (start && agent) {
+        remember("agent", agent.name);
+        await api.start(ws.id, agent.name, task);
+      }
+      onCreated(ws.id);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : String(err));
     }
+    setBusy(false);
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    void create(true);
   }
 
   return (
-    <form onSubmit={(e) => void create(e)} className="new-ws">
-      <label>
-        Repository
-        <select value={selected.id} onChange={(e) => setRepoId(Number(e.target.value))}>
-          {repos.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Workspace name
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="fix-login" required />
-      </label>
-      {name && <p className="hint">Branch: tess/{slugify(name) || "?"}</p>}
-      <button type="submit">Create workspace</button>
-      {error && <p role="alert">{error}</p>}
-    </form>
+    <div className="page narrow">
+      <header className="page-head">
+        <div className="page-title">
+          <h1>New workspace</h1>
+          <p className="muted">Each workspace is its own branch and folder, so agents never get in each other's way.</p>
+        </div>
+      </header>
+
+      {repos.length === 0 ? (
+        <section className="card pad">
+          <p>Add a repository first. Agents work on copies of it.</p>
+          <button type="button" className="primary" onClick={onAddRepo}>
+            Add a repository
+          </button>
+        </section>
+      ) : (
+        <form className="card steps" onSubmit={submit} aria-label="New workspace">
+          <div className="step">
+            <span className="num" aria-hidden="true">
+              1
+            </span>
+            <div className="step-body">
+              <label htmlFor="new-task" className="step-label">
+                What should the agent do?
+              </label>
+              <span className="hint" id="new-task-hint">
+                This is the agent's first prompt. You can talk to it more once it starts.
+              </span>
+              <textarea
+                id="new-task"
+                aria-describedby="new-task-hint"
+                value={task}
+                onChange={(e) => setTask(e.target.value)}
+                rows={4}
+                placeholder="Fix the login redirect loop after a session expires. Add a test for it."
+              />
+            </div>
+          </div>
+          <div className="step">
+            <span className="num" aria-hidden="true">
+              2
+            </span>
+            <label className="step-body">
+              <span className="step-label">Repository</span>
+              <select value={repo?.name} onChange={(e) => setRepoName(e.target.value)}>
+                {repos.map((r) => (
+                  <option key={r.id} value={r.name}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className="step">
+            <span className="num" aria-hidden="true">
+              3
+            </span>
+            <fieldset className="step-body">
+              <legend className="step-label">Agent</legend>
+              {agents.length === 0 ? (
+                <p className="hint">
+                  No agents set up yet.{" "}
+                  <button type="button" className="link" onClick={onSetUpAgents}>
+                    Set up an agent
+                  </button>
+                </p>
+              ) : (
+                <div className="choices">
+                  {agents.map((a) => (
+                    <label key={a.name} className={a.name === agent?.name ? "choice on" : "choice"}>
+                      <input
+                        type="radio"
+                        name="agent"
+                        value={a.name}
+                        checked={a.name === agent?.name}
+                        onChange={() => setAgentName(a.name)}
+                      />
+                      {a.name}
+                    </label>
+                  ))}
+                </div>
+              )}
+            </fieldset>
+          </div>
+          <details className="more">
+            <summary>
+              More options{" "}
+              <span className="muted">
+                branch <code>tess/{slug || "..."}</code>
+              </span>
+            </summary>
+            <label>
+              Workspace name
+              <input
+                value={name ?? nameFromTask(task)}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="fix-login"
+                maxLength={48}
+              />
+            </label>
+          </details>
+          {error && (
+            <p role="alert" className="pad-x">
+              {error}
+            </p>
+          )}
+          <div className="form-actions">
+            <button type="button" className="ghost" onClick={onCancel}>
+              Cancel
+            </button>
+            <button type="button" disabled={busy} onClick={() => void create(false)}>
+              Create without starting
+            </button>
+            <button type="submit" className="primary" disabled={busy || !agent || !task.trim()}>
+              Create and start agent
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
   );
 }

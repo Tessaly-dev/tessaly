@@ -2,13 +2,13 @@
 
 How Tessaly runs agents. For how to set up and run an agent, see [Agents](https://tessaly.dev/docs/agents/) in the user docs.
 
-Tessaly runs agent CLIs in workspaces. Today it has one adapter, the generic adapter: it runs any command you set up on the Settings tab or list in the config file, under a terminal, in the workspace's worktree. It does not read the agent's output, so it knows only whether the agent runs, whether it has been quiet for a while, and how it ended.
+Tessaly runs agent CLIs in workspaces. Today it has one adapter, the generic adapter: it runs any command you set up in Settings or list in the config file, under a terminal, in the workspace's worktree. It does not read the agent's output, so it knows only whether the agent runs, whether it has been quiet for a while, and how it ended.
 
 ## Where agents come from
 
 Agents come from two places:
 
-- The Settings tab. These live in the `agents` table of `tessaly.db` (migration `0008_agents.sql`, `internal/store/agents.go`), with `command` and `resume` as JSON arrays. Every lookup reads the table, so a change applies to the next start or resume with no restart.
+- Settings, Agents. These live in the `agents` table of `tessaly.db` (migration `0008_agents.sql`, `internal/store/agents.go`), with `command` and `resume` as JSON arrays. Every lookup reads the table, so a change applies to the next start or resume with no restart.
 - `~/.tessaly/config.toml`, read when `tess serve` starts (`internal/config`). These show as `"source": "config"` and cannot be changed or removed from the UI. A config agent wins over a UI agent with the same name, and the UI refuses to add one with a config agent's name.
 
 Both go through `config.CheckAgent`. A UI agent's programs (`command[0]` and `resume[0]`) must also be a name found with `exec.LookPath` on the daemon's PATH, or an absolute path, so a typo fails at save time. A relative path such as `./run.sh` is refused because it would depend on the folder `tess serve` started in.
@@ -57,13 +57,15 @@ Up to 16 agents run at once. Stop one to start another.
 
 The UI shows the terminal live over the [terminal socket](#terminal-socket), and sends keystrokes and resizes back.
 
+The message box under the terminal sends text through the same socket, with no new API. `Terminal.tsx` calls xterm.js `paste()` with the message, so an agent that turns on bracketed paste gets a multi-line message in one piece, then sends Enter (`\r`) 50 ms later as its own key press. The quick reply buttons (y, n, continue) do the same.
+
 Stopping sends SIGTERM to the agent and every process it started, and SIGKILL after 10 seconds. When the agent exits, the workspace moves to `exited` with the exit code. An exited workspace can start an agent again.
 
 Stopping `tess serve` stops every agent. A workspace that was running when Tessaly crashed shows `exited` on the next start.
 
 ### Resume after a restart
 
-When `tess serve` stops or crashes while an agent runs, the run is cut off. On the next start the workspace has `ended: "interrupted"` and sits under Needs your input on the Home tab. Nothing restarts on its own.
+When `tess serve` stops or crashes while an agent runs, the run is cut off. On the next start the workspace has `ended: "interrupted"` and sits under Waiting for your reply on Home. Nothing restarts on its own.
 
 `POST /api/v1/workspaces/{id}/resume` runs the agent's `resume` command in the worktree, as the same agent.
 

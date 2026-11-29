@@ -1,19 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type MutableRefObject } from "react";
 import { Terminal as XTerm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { connectTerminal, terminalProtocols, terminalUrl } from "./terminalSession";
+
+const enterDelayMs = 50;
 
 type Props = {
   workspaceId: number;
   // session changes when the agent starts or stops, so the view reconnects.
   session: string;
   onClose?: () => void;
+  // input, when given, is set to a function that sends a message to the
+  // agent as if you had typed it and pressed Enter.
+  input?: MutableRefObject<((data: string) => void) | null>;
 };
 
 // Terminal shows a workspace's agent terminal live, and sends keystrokes to it.
-export function Terminal({ workspaceId, session, onClose }: Props) {
+export function Terminal({ workspaceId, session, onClose, input }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -30,12 +35,23 @@ export function Terminal({ workspaceId, session, onClose }: Props) {
     const end = connectTerminal(term, new WebSocket(terminalUrl(workspaceId), terminalProtocols()), () => onCloseRef.current?.());
     const observer = new ResizeObserver(() => fit.fit());
     observer.observe(el);
+    let live = true;
+    // paste keeps a multi-line message in one piece where the agent supports
+    // it. Enter follows a moment later, so the agent sees it as a key press
+    // and not as part of the pasted text.
+    if (input)
+      input.current = (text) => {
+        term.paste(text);
+        window.setTimeout(() => live && term.input("\r", true), enterDelayMs);
+      };
     return () => {
+      live = false;
+      if (input) input.current = null;
       observer.disconnect();
       end();
       term.dispose();
     };
-  }, [workspaceId, session]);
+  }, [workspaceId, session, input]);
 
   return <div className="terminal" ref={ref} aria-label="Agent terminal" />;
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { expect, test } from "@playwright/test";
 import { startDaemon, type Daemon } from "./daemon";
+import { addRepo, group, newWorkspace } from "./ui";
 
 let daemon: Daemon;
 
@@ -18,28 +19,20 @@ test("resume an agent that a restart of tess cut off", async ({ page }) => {
   page.on("pageerror", (e) => errors.push(e.message));
 
   await page.goto(`${daemon.url}/#token=${daemon.token}`);
-  await page.getByRole("tab", { name: "Repositories" }).click();
-  await page.getByLabel("Repository folder").fill(daemon.repo);
-  await page.getByRole("button", { name: "Add repository" }).click();
-  await expect(page.getByRole("listitem").filter({ hasText: daemon.repo })).toBeVisible();
-
-  await page.getByRole("tab", { name: "Home" }).click();
-  await page.getByLabel("Workspace name").fill("long-task");
-  await page.getByRole("button", { name: "Create workspace" }).click();
-  const detail = page.getByRole("region", { name: "Workspace" });
-  await detail.getByLabel("Prompt").fill("keep going");
-  await detail.getByRole("button", { name: "Start agent" }).click();
+  await addRepo(page, daemon.repo);
+  await newWorkspace(page, "long-task", "keep going");
   await expect(page.locator(".xterm-rows")).toContainText("task: keep going");
 
   // Restart tess. Nothing runs again until you press Resume.
   await daemon.restart();
   await page.goto(`${daemon.url}/#token=${daemon.token}`);
-  const input = page.getByRole("region", { name: "Needs your input" });
+  const input = group(page, "Waiting for your reply");
   await expect(input).toContainText("Cut off when tess stopped");
-  await expect(page.getByRole("region", { name: "Running" })).toHaveCount(0);
+  await expect(group(page, "Working")).toHaveCount(0);
 
+  // Resume opens the workspace with the agent running again.
   await input.getByRole("button", { name: "Resume long-task" }).click();
-  await expect(page.getByRole("region", { name: "Running" })).toContainText("long-task");
+  await expect(page.locator(".chip")).toHaveText("Working");
   await expect(page.locator(".xterm-rows")).toContainText("resumed");
 
   expect(errors).toEqual([]);

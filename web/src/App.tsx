@@ -4,17 +4,22 @@ import { authApi, type AuthApi } from "./api";
 import { fetchHealth, type Health } from "./health";
 import { Repos } from "./Repos";
 import { reposApi, type Repo, type ReposApi } from "./reposApi";
-import { Board } from "./Board";
-import { Home } from "./Home";
+import { Home, needsYou, type HomeMode } from "./Home";
+import { NewWorkspace } from "./NewWorkspace";
+import { Settings, type Section } from "./Settings";
+import { WorkspacePage } from "./WorkspacePage";
+import { attention, statusText, type WorkspaceTab } from "./attention";
+import { CommandBar, Shortcuts, type Command } from "./CommandBar";
+import { titleFromSlug } from "./shipApi";
+import { recall, remember } from "./remember";
 import { useWorkspaces } from "./useWorkspaces";
 import { workspacesApi, type WorkspacesApi } from "./workspaces";
 import { SignIn } from "./SignIn";
-import { Passkeys, ResetNotice } from "./Passkeys";
+import { ResetNotice } from "./Passkeys";
 import { signedOutEvent } from "./http";
 import { passkeyApi, type LoginOptions, type PasskeyApi } from "./passkey";
-import { UpdateNotice, UpdateSettings } from "./Updates";
+import { UpdateNotice } from "./Updates";
 import { updatesApi, type UpdateStatus, type UpdatesApi } from "./updatesApi";
-import { AgentSettings } from "./AgentSettings";
 import { agentsApi, type AgentsApi } from "./agentsApi";
 
 type HealthState =
@@ -108,21 +113,35 @@ export function App({ load = fetchHealth, auth = defaultAuth, initialToken = nul
     setAuthState("signedOut");
   }
 
+  const status =
+    health.kind === "loading"
+      ? "Checking the daemon..."
+      : health.kind === "ok"
+        ? `Daemon ${health.health.status}, version ${health.health.version}`
+        : `Daemon unreachable: ${health.message}`;
+
+  if (authState === "signedIn")
+    return (
+      <SignedIn
+        repos={repos}
+        workspaces={workspaces}
+        passkeys={passkeys}
+        updates={updates}
+        agents={agents}
+        connected={health.kind === "ok"}
+        status={status}
+        onSignOut={() => signOut().catch(() => undefined)}
+      />
+    );
+
   return (
-    <main>
+    <main className="signed-out">
       <header className="top">
         <img src="/favicon.svg" alt="" width={32} height={32} />
         <h1>Tessaly</h1>
         <p role="status" className="hint">
-          {health.kind === "loading" && "Checking the daemon..."}
-          {health.kind === "ok" && `Daemon ${health.health.status}, version ${health.health.version}`}
-          {health.kind === "error" && `Daemon unreachable: ${health.message}`}
+          {status}
         </p>
-        {authState === "signedIn" && (
-          <button type="button" onClick={() => signOut().catch(() => undefined)}>
-            Sign out
-          </button>
-        )}
       </header>
       {authState === "signedOut" && (
         <>
@@ -130,34 +149,39 @@ export function App({ load = fetchHealth, auth = defaultAuth, initialToken = nul
           <SignIn options={loginOptions} onSignIn={signIn} onPasskey={passkeySignIn} />
         </>
       )}
-      {authState === "signedIn" && (
-        <SignedIn repos={repos} workspaces={workspaces} passkeys={passkeys} updates={updates} agents={agents} />
-      )}
     </main>
   );
 }
 
-type Tab = "home" | "board" | "repos" | "passkeys" | "settings";
+type Page = "home" | "workspace" | "new" | "repos" | "settings";
 
-const tabs: { key: Tab; label: string }[] = [
-  { key: "home", label: "Home" },
-  { key: "board", label: "Board" },
-  { key: "repos", label: "Repositories" },
-  { key: "passkeys", label: "Passkeys" },
-  { key: "settings", label: "Settings" },
-];
+// isTyping reports whether a key press goes into a field, such as the
+// terminal or a text box, where a shortcut must not fire.
+function isTyping(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
+}
 
-// SignedIn holds the tabs. Every panel stays mounted, so a terminal keeps
-// its connection and the repo list stays loaded while another tab shows.
-function SignedIn({ repos, workspaces, passkeys, updates, agents }: {
+// SignedIn is the app: a menu at the side (at the bottom on a phone) and one
+// page at a time. The repository list stays mounted, so other pages have it.
+function SignedIn({ repos, workspaces, passkeys, updates, agents, connected, status, onSignOut }: {
   repos: ReposApi;
   workspaces: WorkspacesApi;
   passkeys: PasskeyApi;
   updates: UpdatesApi;
   agents: AgentsApi;
+  connected: boolean;
+  status: string;
+  onSignOut: () => void;
 }) {
-  const [tab, setTab] = useState<Tab>("home");
+  const [page, setPage] = useState<Page>("home");
+  const [mode, setMode] = useState<HomeMode>(() => (recall("view") === "board" ? "board" : "list"));
+  const [selected, setSelected] = useState<number | null>(null);
+  const [wsTab, setWsTab] = useState<WorkspaceTab>("agent");
+  const [section, setSection] = useState<Section>("agents");
   const [update, setUpdate] = useState<UpdateStatus | null>(null);
+  const [repoList, setRepoList] = useState<Repo[]>([]);
+  const work = useWorkspaces(workspaces);
 
   // The daemon checks for releases once a day. Asking it again every hour
   // picks up its answer in a tab that stays open. A failure shows nothing.
@@ -175,63 +199,251 @@ function SignedIn({ repos, workspaces, passkeys, updates, agents }: {
       window.clearInterval(timer);
     };
   }, [updates]);
-  const [repoList, setRepoList] = useState<Repo[]>([]);
-  const [selected, setSelected] = useState<number | null>(null);
-  const work = useWorkspaces(workspaces);
+
+  const [overlay, setOverlay] = useState<"commands" | "keys" | null>(null);
+
+  // Keyboard shortcuts. Ctrl+K or Cmd+K opens the command bar anywhere but
+  // the terminal, which needs Ctrl+K itself. The others fire only when you
+  // are not typing: C or N for a new workspace, G then a letter to go to a
+  // page, / for the command bar and ? for the list of shortcuts.
+  useEffect(() => {
+    let g = 0;
+    const onKey = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      if (key === "k" && (e.ctrlKey || e.metaKey) && !e.altKey && !inTerminal(e.target)) {
+        e.preventDefault();
+        setOverlay((o) => (o === "commands" ? null : "commands"));
+        return;
+      }
+      // Letters do nothing while a dialog is open, or while you type.
+      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || document.querySelector("[aria-modal]")) return;
+      const go = g > Date.now();
+      g = 0;
+      const to: Record<string, () => void> = go
+        ? { h: () => home("list"), b: () => home("board"), r: () => setPage("repos"), s: () => setPage("settings") }
+        : {
+            c: () => setPage("new"),
+            n: () => setPage("new"),
+            "/": () => setOverlay("commands"),
+            "?": () => setOverlay("keys"),
+            g: () => (g = Date.now() + 1000),
+          };
+      if (!to[key]) return;
+      e.preventDefault();
+      to[key]();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const open = (id: number, tab: WorkspaceTab) => {
+    setSelected(id);
+    setWsTab(tab);
+    setPage("workspace");
+  };
+  function home(m: HomeMode) {
+    setMode(m);
+    remember("view", m);
+    setPage("home");
+  }
+  const settings = (s: Section) => {
+    setSection(s);
+    setPage("settings");
+  };
+  const ws = work.list?.find((w) => w.id === selected && w.state !== "archived");
+  const repoName = (id: number) => repoList.find((r) => r.id === id)?.name ?? `repo ${id}`;
+  const count = needsYou(work.list ?? []);
+
+  const nav: { key: Page; label: string; icon: string }[] = [
+    { key: "home", label: "Home", icon: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" },
+    { key: "repos", label: "Repositories", icon: "M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z" },
+    { key: "settings", label: "Settings", icon: "M4 6h9M19 6h1M4 12h3M13 12h7M4 18h11M20 18h0M16 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM10 9.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM17.5 15.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z" },
+  ];
+  // The workspace page belongs under Home in the menu.
+  const current: Page = page === "workspace" ? "home" : page;
+  const active = (work.list ?? []).filter((w) => w.state !== "archived");
+
+  const commands: Command[] = [
+    { id: "new", group: "Actions", label: "New workspace", keys: ["C"], run: () => setPage("new") },
+    { id: "home", group: "Go to", label: "Home", keys: ["G", "H"], run: () => home("list") },
+    { id: "board", group: "Go to", label: "Board", keys: ["G", "B"], run: () => home("board") },
+    { id: "repos", group: "Go to", label: "Repositories", keys: ["G", "R"], run: () => setPage("repos") },
+    { id: "s-agents", group: "Go to", label: "Settings: Agents", keys: ["G", "S"], run: () => settings("agents") },
+    { id: "s-signin", group: "Go to", label: "Settings: Sign-in and passkeys", run: () => settings("signin") },
+    { id: "s-updates", group: "Go to", label: "Settings: Updates", run: () => settings("updates") },
+    ...active.map((w) => ({
+      id: `ws-${w.id}`,
+      group: "Workspaces",
+      label: titleFromSlug(w.slug),
+      hint: `${repoName(w.repoId)} · ${statusText[attention(w)]}`,
+      run: () => open(w.id, "agent"),
+    })),
+    { id: "keys", group: "Help", label: "Keyboard shortcuts", keys: ["?"], run: () => setOverlay("keys") },
+    { id: "signout", group: "Help", label: "Sign out", run: onSignOut },
+  ];
 
   return (
-    <>
-      <ResetNotice api={passkeys} />
-      <UpdateNotice status={update} />
-      <nav role="tablist" aria-label="Views" className="tabs">
-        {tabs.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            role="tab"
-            id={`tab-${t.key}`}
-            aria-selected={tab === t.key}
-            aria-controls={`panel-${t.key}`}
-            onClick={() => setTab(t.key)}
-          >
-            {t.label}
+    <div className="shell">
+      <aside className="side">
+        <div className="brand">
+          <img src="/favicon.svg" alt="" width={22} height={22} />
+          <span>Tessaly</span>
+        </div>
+        <button
+          type="button"
+          className="search-btn"
+          onClick={() => setOverlay("commands")}
+          aria-keyshortcuts="Control+K Meta+K"
+        >
+          <Icon d="M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14zM20 20l-4-4" />
+          <span>Search or jump to</span>
+          <kbd aria-hidden="true">{isMac() ? "⌘K" : "Ctrl K"}</kbd>
+        </button>
+        <button type="button" className="new-btn" onClick={() => setPage("new")} aria-keyshortcuts="C N">
+          <Icon d="M12 5v14M5 12h14" />
+          <span>New workspace</span>
+          <kbd aria-hidden="true">C</kbd>
+        </button>
+        <nav aria-label="Main menu" className="menu">
+          {nav.map((n) => (
+            <button
+              key={n.key}
+              type="button"
+              aria-current={current === n.key ? "page" : undefined}
+              onClick={() => setPage(n.key)}
+            >
+              <Icon d={n.icon} />
+              <span>{n.label}</span>
+              {n.key === "home" && count > 0 && (
+                <span className="badge-count" aria-label={`${count} need you`}>
+                  {count}
+                </span>
+              )}
+            </button>
+          ))}
+        </nav>
+        {active.length > 0 && (
+          <nav aria-label="Workspaces" className="menu side-list">
+            <h2>Workspaces</h2>
+            {active.slice(0, 8).map((w) => (
+              <button
+                key={w.id}
+                type="button"
+                aria-current={page === "workspace" && selected === w.id ? "page" : undefined}
+                onClick={() => open(w.id, "agent")}
+              >
+                <span className={`dot dot-${attention(w)}`} aria-hidden="true" />
+                <span className="side-name">{w.slug}</span>
+              </button>
+            ))}
+          </nav>
+        )}
+        <div className="side-foot">
+          <p role="status" className={connected ? "conn ok" : "conn bad"}>
+            {status}
+          </p>
+          <p>
+            Connected to <code>{window.location.host}</code>
+          </p>
+          <button type="button" className="link" onClick={onSignOut}>
+            Sign out
           </button>
-        ))}
-      </nav>
-      {work.error && <p role="alert">{work.error}</p>}
-      <div role="tabpanel" id="panel-home" aria-labelledby="tab-home" hidden={tab !== "home"}>
-        <Home
-          list={work.list}
-          repos={repoList}
-          agents={work.agents}
-          api={workspaces}
-          refresh={work.refresh}
-          selected={selected}
-          onSelect={setSelected}
-          onSetUpAgents={() => setTab("settings")}
-        />
-      </div>
-      <div role="tabpanel" id="panel-board" aria-labelledby="tab-board" hidden={tab !== "board"}>
-        <Board
-          list={work.list}
-          repos={repoList}
-          onOpen={(id) => {
-            setSelected(id);
-            setTab("home");
-          }}
-        />
-      </div>
-      <div role="tabpanel" id="panel-repos" aria-labelledby="tab-repos" hidden={tab !== "repos"}>
-        <Repos api={repos} onChange={setRepoList} />
-      </div>
-      <div role="tabpanel" id="panel-passkeys" aria-labelledby="tab-passkeys" hidden={tab !== "passkeys"}>
-        {tab === "passkeys" && <Passkeys api={passkeys} />}
-      </div>
-      <div role="tabpanel" id="panel-settings" aria-labelledby="tab-settings" hidden={tab !== "settings"}>
-        {tab === "settings" && <AgentSettings api={agents} passkeys={passkeys} onChange={work.reloadAgents} />}
-        <UpdateSettings api={updates} status={update} onChange={setUpdate} />
-      </div>
-    </>
+        </div>
+      </aside>
+
+      <main className="content">
+        <ResetNotice api={passkeys} />
+        <UpdateNotice status={update} />
+        {work.error && <p role="alert">{work.error}</p>}
+
+        {page === "home" && (
+          <Home
+            list={work.list}
+            repos={repoList}
+            agents={work.agents}
+            api={workspaces}
+            refresh={work.refresh}
+            mode={mode}
+            onMode={home}
+            onOpen={open}
+            onNew={() => setPage("new")}
+            onAddRepo={() => setPage("repos")}
+            onSetUpAgents={() => settings("agents")}
+          />
+        )}
+        {page === "workspace" &&
+          (ws ? (
+            <WorkspacePage
+              ws={ws}
+              repo={repoName(ws.repoId)}
+              agents={work.agents}
+              api={workspaces}
+              refresh={work.refresh}
+              tab={wsTab}
+              onTab={setWsTab}
+              onHome={() => setPage("home")}
+              onSetUpAgents={() => settings("agents")}
+            />
+          ) : (
+            <p className="hint">
+              {work.list === null ? "Loading..." : "This workspace is gone or archived."}{" "}
+              <button type="button" className="link" onClick={() => setPage("home")}>
+                Back to Home
+              </button>
+            </p>
+          ))}
+        {page === "new" && (
+          <NewWorkspace
+            repos={repoList}
+            agents={work.agents}
+            api={workspaces}
+            onCreated={(id) => {
+              void work.refresh();
+              open(id, "agent");
+            }}
+            onCancel={() => setPage("home")}
+            onAddRepo={() => setPage("repos")}
+            onSetUpAgents={() => settings("agents")}
+          />
+        )}
+        <div hidden={page !== "repos"}>
+          <Repos api={repos} onChange={setRepoList} />
+        </div>
+        {page === "settings" && (
+          <Settings
+            section={section}
+            onSection={setSection}
+            agents={agents}
+            passkeys={passkeys}
+            updates={updates}
+            update={update}
+            onUpdate={setUpdate}
+            onAgentsChange={work.reloadAgents}
+          />
+        )}
+      </main>
+      {overlay === "commands" && <CommandBar commands={commands} onClose={() => setOverlay(null)} />}
+      {overlay === "keys" && <Shortcuts onClose={() => setOverlay(null)} />}
+    </div>
+  );
+}
+
+function isMac(): boolean {
+  return /Mac|iPhone|iPad/.test(navigator.platform);
+}
+
+// inTerminal reports whether a key press goes to an agent's terminal.
+function inTerminal(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && target.closest(".terminal") !== null;
+}
+
+// Icon draws a small line icon. It is decoration: the text beside it names
+// the action.
+function Icon({ d }: { d: string }) {
+  return (
+    <svg className="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d={d} />
+    </svg>
   );
 }
 

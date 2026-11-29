@@ -4,7 +4,10 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { AgentPanel } from "./AgentPanel";
 import type { Workspace, WorkspacesApi } from "./workspaces";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
 
 const ws: Workspace = { id: 1, repoId: 1, slug: "fix", branch: "tess/fix", base: "", path: "", state: "ready", createdAt: "" };
 
@@ -27,17 +30,23 @@ const agents = [
 ];
 
 describe("AgentPanel", () => {
-  it("starts the chosen agent with the prompt", async () => {
+  it("starts the chosen agent with the task, and remembers the agent", async () => {
     const api = fakeApi();
     const onChange = vi.fn(async () => undefined);
     render(<AgentPanel ws={ws} agents={agents} api={api} onChange={onChange} />);
 
-    fireEvent.change(screen.getByLabelText("Agent"), { target: { value: "codex" } });
-    fireEvent.change(screen.getByLabelText("Prompt"), { target: { value: "fix the login" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Agent" }), { target: { value: "codex" } });
+    fireEvent.change(screen.getByLabelText("What should the agent do?"), { target: { value: "fix the login" } });
     fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
 
     await vi.waitFor(() => expect(onChange).toHaveBeenCalled());
     expect(api.start).toHaveBeenCalledWith(1, "codex", "fix the login");
+    cleanup();
+
+    // The next start offers the agent used last.
+    render(<AgentPanel ws={{ ...ws, agent: "codex", state: "exited", exitCode: 0 }} agents={agents} api={api} onChange={onChange} terminal={() => null} />);
+    expect((screen.getByRole("combobox", { name: "Agent" }) as HTMLSelectElement).value).toBe("codex");
+    expect(screen.getByLabelText("What should the agent do next?")).toBeTruthy();
   });
 
   it("shows the terminal for a run, keyed by state and agent", () => {
@@ -64,11 +73,29 @@ describe("AgentPanel", () => {
     expect(seen.at(-1)).toBe("1:running-aider");
   });
 
-  it("stops a running agent", async () => {
-    const api = fakeApi();
-    render(<AgentPanel ws={{ ...ws, state: "running" }} agents={agents} api={api} onChange={async () => undefined} terminal={() => null} />);
-    fireEvent.click(screen.getByRole("button", { name: "Stop agent" }));
-    await vi.waitFor(() => expect(api.stop).toHaveBeenCalledWith(1));
+  it("sends messages to a running agent through the terminal", () => {
+    const sent: string[] = [];
+    const terminal = (p: { input: { current: ((text: string) => void) | null } }) => {
+      p.input.current = (text) => sent.push(text);
+      return null;
+    };
+    const running = { ...ws, state: "running", agent: "aider", waiting: true };
+    render(<AgentPanel ws={running} agents={agents} api={fakeApi()} onChange={async () => undefined} terminal={terminal} />);
+
+    expect(screen.getByRole("status").textContent).toContain("aider is probably waiting for your reply");
+    const box = screen.getByLabelText("Message to aider");
+    fireEvent.change(box, { target: { value: "use the old cookie" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(sent).toEqual(["use the old cookie"]);
+    expect((box as HTMLTextAreaElement).value).toBe("");
+
+    // Enter sends, Shift+Enter does not, and an empty box sends nothing.
+    fireEvent.change(box, { target: { value: "line one" } });
+    fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
+    fireEvent.keyDown(box, { key: "Enter" });
+    fireEvent.keyDown(box, { key: "Enter" });
+    fireEvent.click(screen.getByRole("button", { name: "y" }));
+    expect(sent).toEqual(["use the old cookie", "line one", "y"]);
   });
 
   it("sends you to Settings to add an agent", () => {

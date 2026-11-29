@@ -15,12 +15,9 @@ new file mode 100644
 `;
 
 describe("Changes", () => {
-  it("loads the diff when asked and lists each file", async () => {
+  it("loads the diff when it opens and lists each file", async () => {
     const load = vi.fn(async () => ({ patch, truncated: false }));
     render(<Changes workspaceId={3} load={load} />);
-    expect(load).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
     expect(await screen.findByText("login.go")).toBeTruthy();
     expect(load).toHaveBeenCalledWith(3);
     expect(screen.getByText(/1 file changed/)).toBeTruthy();
@@ -28,23 +25,23 @@ describe("Changes", () => {
     expect(screen.getByText("+<script>alert(1)</script>")).toBeTruthy();
     expect(document.querySelector("script")).toBeNull();
     expect(screen.getByRole("button", { name: "Refresh changes" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Refresh changes" }));
+    await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(2));
   });
 
   it("says when there are no changes", async () => {
     render(<Changes workspaceId={3} load={async () => ({ patch: "", truncated: false })} />);
-    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
     expect(await screen.findByText("No changes yet.")).toBeTruthy();
   });
 
   it("says when the diff was cut", async () => {
     render(<Changes workspaceId={3} load={async () => ({ patch, truncated: true })} />);
-    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
     expect(await screen.findByText(/too big to show in full/)).toBeTruthy();
   });
 
   it("shows an error", async () => {
     render(<Changes workspaceId={3} load={async () => Promise.reject(new Error("no worktree"))} />);
-    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
     expect((await screen.findByRole("alert")).textContent).toBe("no worktree");
   });
 });
@@ -53,7 +50,6 @@ describe("Changes lines", () => {
   it("hides git headers but keeps hunk lines that look like them", async () => {
     const p = "diff --git a/a.txt b/a.txt\nindex 1..2 100644\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n--- old\n+++ new\n";
     render(<Changes workspaceId={1} load={async () => ({ patch: p, truncated: false })} />);
-    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
     expect((await screen.findByText("+++ new")).className).toBe("add");
     expect(screen.getByText("--- old").className).toBe("del");
     expect(screen.queryByText("+++ b/a.txt")).toBeNull();
@@ -63,7 +59,6 @@ describe("Changes lines", () => {
   it("shows what happened to a binary file", async () => {
     const p = "diff --git a/logo.png b/logo.png\nnew file mode 100644\nindex 0000000..1\nBinary files /dev/null and b/logo.png differ\n";
     render(<Changes workspaceId={1} load={async () => ({ patch: p, truncated: false })} />);
-    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
     expect(await screen.findByText("Binary files /dev/null and b/logo.png differ")).toBeTruthy();
     expect(screen.getByText("new file mode 100644")).toBeTruthy();
   });

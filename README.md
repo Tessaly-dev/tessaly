@@ -17,7 +17,7 @@
 Tessaly runs coding agents side by side on your own machine. It is one Go binary with a browser UI, and it runs on your computer or your own server.
 
 > [!NOTE]
-> Tessaly is in early development. Today you can add repositories, make a branch and worktree for each task, set up and run an agent CLI in it with a live terminal, see what needs you on the Home tab or the Board, review the diff, open a GitHub pull request and follow its checks. You sign in with a passkey, with the login token as a fallback. Read the user docs at [tessaly.dev/docs](https://tessaly.dev/docs/). They grow as features land.
+> Tessaly is in early development. Today you can add repositories, make a branch and worktree for each task, set up and run an agent CLI in it with a live terminal, talk to it from a message box, see what needs you on Home or the Board, jump anywhere with the command bar (Ctrl+K), review the diff, open a GitHub pull request and follow its checks. You sign in with a passkey, with the login token as a fallback. Read the user docs at [tessaly.dev/docs](https://tessaly.dev/docs/). They grow as features land.
 
 ## Install
 
@@ -67,7 +67,7 @@ bin/tess version
 bin/tess serve   # http://localhost:7777
 ```
 
-On first start, `tess serve` makes a random login token in `~/.tessaly/token` (mode 0600). In a terminal it prints a sign-in link that carries the token. Otherwise, paste the token into the sign-in form. Then add a passkey on the Passkeys tab. Once you have one, only the passkey signs in. Lost it? Run `tess auth reset` on the host. Set `TESSALY_HOME` to keep the data folder somewhere else. See [Sign in](https://tessaly.dev/docs/sign-in/).
+On first start, `tess serve` makes a random login token in `~/.tessaly/token` (mode 0600). In a terminal it prints a sign-in link that carries the token. Otherwise, paste the token into the sign-in form. Then add a passkey in Settings, Sign-in and passkeys. Once you have one, only the passkey signs in. Lost it? Run `tess auth reset` on the host. Set `TESSALY_HOME` to keep the data folder somewhere else. See [Sign in](https://tessaly.dev/docs/sign-in/).
 
 Check the daemon:
 

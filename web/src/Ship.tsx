@@ -64,7 +64,7 @@ export function Ship({ ws, onChange, ship = shipApi }: Props) {
             ? "Commits any changes and pushes them to the pull request."
             : `Commits any changes, pushes ${ws.branch} and opens a pull request with gh.`}
         </p>
-        <button type="submit" disabled={busy}>
+        <button type="submit" className="primary" disabled={busy}>
           {busy ? "Shipping..." : open ? "Push changes" : "Open pull request"}
         </button>
       </form>

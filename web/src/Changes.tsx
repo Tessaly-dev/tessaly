@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { fetchDiff, splitPatch, type Diff } from "./diff";
 
 type Props = {
@@ -8,7 +8,7 @@ type Props = {
 };
 
 // Changes shows what the workspace changed since its base commit, one
-// collapsible section per file. It loads on demand, since a diff can be big.
+// collapsible section per file. It loads when it opens, and again on Refresh.
 export function Changes({ workspaceId, load = fetchDiff }: Props) {
   const [diff, setDiff] = useState<Diff | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -17,7 +17,7 @@ export function Changes({ workspaceId, load = fetchDiff }: Props) {
   const added = files.reduce((n, f) => n + f.added, 0);
   const removed = files.reduce((n, f) => n + f.removed, 0);
 
-  async function refresh() {
+  const refresh = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
@@ -26,12 +26,16 @@ export function Changes({ workspaceId, load = fetchDiff }: Props) {
       setError(err instanceof Error ? err.message : String(err));
     }
     setLoading(false);
-  }
+  }, [workspaceId, load]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
 
   return (
     <section aria-label="Changes" className="changes">
       <button type="button" onClick={() => void refresh()} disabled={loading}>
-        {diff ? "Refresh changes" : "Review changes"}
+        {loading ? "Loading changes..." : "Refresh changes"}
       </button>
       {error && <p role="alert">{error}</p>}
       {diff && files.length === 0 && <p className="hint">No changes yet.</p>}

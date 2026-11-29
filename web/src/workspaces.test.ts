@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it, vi } from "vitest";
-import { slugify, workspacesApi } from "./workspaces";
+import { nameFromTask, slugify, workspacesApi } from "./workspaces";
 
 function reply(status: number, body: unknown): typeof fetch {
   return vi.fn(async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
@@ -52,5 +52,16 @@ describe("workspacesApi agent calls", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ agent: "aider", prompt: "fix" }),
     });
+  });
+});
+
+describe("nameFromTask", () => {
+  it.each([
+    ["Fix the login redirect loop after a session expires", "fix-the-login-redirect-loop"],
+    ["  Add   dark mode ", "add-dark-mode"],
+    ["Été: résumé!", "t-r-sum"],
+    ["", ""],
+  ])("names %j as %j", (task, want) => {
+    expect(nameFromTask(task)).toBe(want);
   });
 });
