@@ -17,7 +17,33 @@
 Tessaly runs coding agents side by side on your own machine. It is one Go binary with a browser UI, and it runs on your computer or your own server.
 
 > [!NOTE]
-> Tessaly is in early development and has no release yet, so build it from source. Today you can add repositories, make a branch and worktree for each task, run an agent CLI in it with a live terminal, talk to it from a message box, see what needs you on Home or the Board, review the diff, open a GitHub pull request and follow its checks. You sign in with a passkey, with the login token as a fallback. Read the user docs at [tessaly.dev/docs](https://tessaly.dev/docs/). They grow as features land.
+> Tessaly is in early development. Today you can add repositories, make a branch and worktree for each task, set up and run an agent CLI in it with a live terminal, talk to it from a message box, see what needs you on Home or the Board, jump anywhere with the command bar (Ctrl+K), review the diff, open a GitHub pull request and follow its checks. You sign in with a passkey, with the login token as a fallback. Read the user docs at [tessaly.dev/docs](https://tessaly.dev/docs/). They grow as features land.
+
+## Install
+
+On macOS or Linux, with Homebrew:
+
+```sh
+brew install tessaly-dev/tap/tess
+```
+
+Or with the install script, which checks the SHA-256 and, when cosign is installed, the signature:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Tessaly-dev/tessaly/main/scripts/install.sh | sh
+```
+
+Or with Docker:
+
+```sh
+docker run -d --name tess \
+  -p 127.0.0.1:7777:7777 \
+  -v tess-data:/data \
+  -v "$HOME/code:/home/tess/code" \
+  ghcr.io/tessaly-dev/tessaly:stable
+```
+
+After Homebrew or the script, run `tess serve` and open the sign-in link it prints. Downloads are also on the [releases page](https://github.com/tessaly-dev/tessaly/releases). The [install guide](https://tessaly.dev/docs/install/) covers the beta and nightly channels, and [Verify downloads](https://tessaly.dev/docs/verify-downloads/) shows how to check signatures.
 
 ## Platforms
 

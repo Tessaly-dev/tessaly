@@ -95,7 +95,8 @@ homebrew_casks:
       repository:
         owner: Tessaly-dev
         name: homebrew-tap
-        token: "{{ envOrDefault \"HOMEBREW_TAP_TOKEN\" \"\" }}"
+        # The release workflow always sets this, empty when the secret is missing.
+        token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
       commit_author:
         name: tessaly-release
         email: hello@tessaly.dev
