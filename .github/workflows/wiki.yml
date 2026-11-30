@@ -1,0 +1,47 @@
+# Publishes docs/wiki/ to the GitHub wiki on every merge to main.
+# The repo is the source of truth. See docs/wiki/README.md.
+name: Wiki
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/wiki/**"
+      - ".github/workflows/wiki.yml"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: wiki
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository_owner == 'Tessaly-dev'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Push pages to the wiki
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          url="https://x-access-token:${GH_TOKEN}@github.com/${REPO}.wiki.git"
+          git clone --depth 1 "$url" wiki
+          # Mirror the folder: pages removed from docs/wiki/ leave the wiki too.
+          find wiki -maxdepth 1 -type f -name '*.md' -delete
+          cp docs/wiki/*.md wiki/
+          rm -f wiki/README.md
+          cd wiki
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Wiki is up to date."
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "docs: sync wiki from ${SHA::7}"
+          git push origin HEAD
