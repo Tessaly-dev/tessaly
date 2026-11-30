@@ -52,11 +52,11 @@ describe("UpdateNotice", () => {
     render(
       <UpdateNotice
         status={{ ...newer, channel: "nightly", current: "v0.0.0-nightly.20261127.0123456", latest: "abc1234",
-          changelogUrl: "https://github.com/Tessaly-dev/tessaly/releases/tag/nightly" }}
+          changelogUrl: "https://github.com/Tessaly-dev/tessaly/releases?q=nightly&expanded=true" }}
       />,
     );
     expect(screen.getByRole("status").textContent).toContain("A new nightly build (abc1234) is available.");
-    expect(screen.getByRole("link").getAttribute("href")).toBe("https://github.com/Tessaly-dev/tessaly/releases/tag/nightly");
+    expect(screen.getByRole("link").getAttribute("href")).toBe("https://github.com/Tessaly-dev/tessaly/releases?q=nightly&expanded=true");
   });
 
   it("drops a link that does not point at the changelog", () => {

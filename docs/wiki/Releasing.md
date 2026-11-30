@@ -91,7 +91,7 @@ Each release moves its channel's pointers:
 
 Every night at 02:00 UTC, if `main` has new commits, the **Nightly** workflow builds `main` with GoReleaser's snapshot mode. Versions look like `0.0.0-nightly.20261128.abc1234`, so a nightly never looks like a release. It:
 
-- replaces the files of the one rolling `nightly` pre-release, and moves the `nightly` tag to the commit it built,
+- publishes a new pre-release on its own tag, such as `nightly-20261128-abc1234`. Releases are immutable once published, so the workflow creates a draft with every file and then publishes it, which creates the tag. It keeps the newest three nightlies and deletes older ones with their tags,
 - pushes `ghcr.io/tessaly-dev/tessaly:nightly`,
 - signs `checksums.txt` and the image with cosign and attests them, like a release.
 

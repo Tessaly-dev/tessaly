@@ -4,7 +4,7 @@ How the new version notice works. For what users see and how to turn it off, see
 
 ## The check
 
-`internal/updates` runs in the daemon. Once at start and then every 24 hours, it sends one GET to the GitHub API: `https://api.github.com/repos/Tessaly-dev/tessaly/releases?per_page=100` on stable and beta, or `.../git/ref/tags/nightly` on nightly. The request has `User-Agent: tessaly` and nothing else about the install: no version, no cookie, no token. The browser never talks to GitHub.
+`internal/updates` runs in the daemon. Once at start and then every 24 hours, it sends one GET to the GitHub API: `https://api.github.com/repos/Tessaly-dev/tessaly/releases?per_page=100`, on every channel. The request has `User-Agent: tessaly` and nothing else about the install: no version, no cookie, no token. The browser never talks to GitHub.
 
 A failed check is silent and keeps the last answer, so an offline machine shows no notice and no error. The answer lives in memory only, so a restart checks again.
 
@@ -18,7 +18,7 @@ Channels come from tag names only. The GitHub pre-release flag is not used.
 - **beta** is the highest `vX.Y.Z` tag.
 - **stable** is the highest `vX.Y.Z` tag whose `X.Y` is lower than beta's. When only one minor line exists, stable equals beta.
 
-- **nightly** reads the commit the `nightly` tag points at. Nightly builds report a version like `v0.0.0-nightly.20261128.abc1234`, and the build is out of date when that short commit is not the tag's commit. A release build on the nightly channel always sees the notice, so it can move to nightly. The `nightly` tag is not a `v*` tag, so stable and beta never count it.
+- **nightly** takes the newest published release whose tag looks like `nightly-20261128-abc1234` and reads the short commit from the tag. Nightly builds report a version like `v0.0.0-nightly.20261128.abc1234`, and the build is out of date when its short commit differs. A release build on the nightly channel always sees the notice, so it can move to nightly. Nightly tags are not `v*` tags, so stable and beta never count them.
 
 `Pick` holds the stable and beta rule, and `TestPick` covers it. `TestNightly` covers nightly. The release process follows the same scheme, so change both together.
 
@@ -42,7 +42,7 @@ Both routes need a signed-in session.
 | `GET /api/v1/updates` | none | `200` with `{enabled, locked, channel, current, latest, available, changelogUrl}` |
 | `PUT /api/v1/updates` | `{"enabled": true}` | `200` with the new status, `400` without `enabled`, `409` when `config.toml` turned checks off |
 
-`changelogUrl` is `https://tessaly.dev/changelog/#<tag>`, or `https://github.com/Tessaly-dev/tessaly/releases/tag/nightly` on nightly, built by the daemon. On nightly, `latest` is the short commit. The UI only links to those two addresses.
+`changelogUrl` is `https://tessaly.dev/changelog/#<tag>`, or `https://github.com/Tessaly-dev/tessaly/releases?q=nightly&expanded=true` on nightly, built by the daemon. On nightly, `latest` is the short commit. The UI only links to those two addresses.
 
 ## Tests
 

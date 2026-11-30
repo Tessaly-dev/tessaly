@@ -13,7 +13,8 @@
 #   TESS_CHANNEL      stable (default), beta or nightly. beta is the newest
 #                     minor line, stable the one before it. nightly is last
 #                     night's build of main, which may be broken.
-#   TESS_VERSION      version to install, such as v0.1.0 (overrides TESS_CHANNEL)
+#   TESS_VERSION      version to install, such as v0.1.0 or a nightly tag such
+#                     as nightly-20261130-abc1234 (overrides TESS_CHANNEL)
 #   TESS_INSTALL_DIR  folder for the binary (default: ~/.local/bin)
 #   TESS_REQUIRE_SIGNATURE=1  stop if cosign is missing
 #   TESS_DOWNLOAD_URL base URL of the release files, for mirrors and tests
@@ -54,14 +55,20 @@ detect_arch() {
 # feed, so it needs no API token and no JSON parser. beta is the newest plain
 # version. stable is the newest version of the minor line before it, or the
 # newest version when there is only one line. Pre-releases are skipped.
+# nightly is the newest nightly-DATE-COMMIT release, which comes first in the
+# feed.
 channel_version() {
-	if [ "$1" = nightly ]; then
-		echo nightly
-		return
-	fi
 	feed=$(curl -fsSL --proto '=https,file' --proto-redir '=https' \
 		"${TESS_RELEASES_FEED:-https://github.com/${REPO}/releases.atom}") ||
 		fail "could not read the list of releases"
+	if [ "$1" = nightly ]; then
+		tag=$(printf '%s\n' "$feed" |
+			grep -oE 'releases/tag/nightly-[0-9]{8}-[0-9a-f]{7,40}"' |
+			head -n 1 | sed -e 's|releases/tag/||' -e 's|"||')
+		[ -n "$tag" ] || fail "no nightly release found"
+		echo "$tag"
+		return
+	fi
 	versions=$(printf '%s\n' "$feed" |
 		grep -oE 'releases/tag/v[0-9]+\.[0-9]+\.[0-9]+"' |
 		sed -e 's|releases/tag/v||' -e 's|"||' |
@@ -82,6 +89,11 @@ channel_version() {
 # change a URL or a path.
 valid_version() {
 	printf '%s' "$1" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'
+}
+
+# is_nightly accepts a nightly tag such as nightly-20261130-abc1234.
+is_nightly() {
+	printf '%s' "$1" | grep -Eq '^nightly-[0-9]{8}-[0-9a-f]{7,40}$'
 }
 
 sha256() {
@@ -118,7 +130,9 @@ main() {
 	version=${TESS_VERSION:-}
 	[ -n "$version" ] || version=$(channel_version "${TESS_CHANNEL:-stable}")
 	identity=$IDENTITY
-	if [ "$version" = nightly ]; then
+	nightly=false
+	if is_nightly "$version"; then
+		nightly=true
 		identity=$NIGHTLY_IDENTITY
 		say "nightly builds are not reviewed as releases and may be broken"
 	else
@@ -139,7 +153,7 @@ main() {
 	get checksums.txt.sigstore.json
 	verify_signature "$tmp" "$identity"
 
-	if [ "$version" = nightly ]; then
+	if [ "$nightly" = true ]; then
 		# The nightly's version is in its file names, so read it from the
 		# signed checksums.
 		archive=$(awk -v s="_${os}_${arch}.tar.gz" 'substr($2, length($2) - length(s) + 1) == s && $2 ~ /^tess_0\.0\.0-nightly\.[0-9a-z.]+_/ { print $2 }' "$tmp/checksums.txt")

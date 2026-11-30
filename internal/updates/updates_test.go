@@ -240,10 +240,15 @@ func TestURLFromEnv(t *testing.T) {
 	}
 }
 
-const nightlyRef = `{"ref": "refs/tags/nightly", "object": {"sha": "abc1234def5678abc1234def5678abc1234def56", "type": "commit"}}`
+const nightlyList = `[
+  {"tag_name": "nightly-20261129-ffff000", "draft": true},
+  {"tag_name": "nightly-20261128-abc1234", "draft": false},
+  {"tag_name": "v0.1.0", "draft": false},
+  {"tag_name": "nightly-20261127-0123456", "draft": false}
+]`
 
 func TestNightly(t *testing.T) {
-	srv, _ := serve(t, "/git/ref/tags/nightly", nightlyRef)
+	srv, _ := serve(t, "/releases", nightlyList)
 	tests := []struct {
 		current   string
 		available bool
@@ -269,13 +274,17 @@ func TestNightly(t *testing.T) {
 	}
 }
 
-func TestNightlyRejectsOddCommit(t *testing.T) {
-	for _, body := range []string{`{"object": {"sha": "../../evil"}}`, `{"object": {}}`, `[]`} {
-		srv, _ := serve(t, "/git/ref/tags/nightly", body)
+func TestNightlyIgnoresOddTags(t *testing.T) {
+	for _, body := range []string{
+		`[{"tag_name": "nightly", "draft": false}]`,
+		`[{"tag_name": "nightly-20261128-../../evil", "draft": false}]`,
+		`[{"tag_name": "nightly-20261128-ABC1234", "draft": false}]`,
+		`[{"tag_name": "v0.1.0", "draft": false}]`,
+		`[]`,
+	} {
+		srv, _ := serve(t, "/releases", body)
 		c := New(Options{Current: "v0.1.0", Channel: Nightly, URL: srv.URL, Settings: &memSettings{}})
-		if err := c.check(context.Background()); err == nil {
-			t.Errorf("check(%s) = nil, want an error", body)
-		}
+		_ = c.check(context.Background())
 		if s := c.Status(context.Background()); s.Available || s.Latest != "" {
 			t.Errorf("check(%s): Status() = %+v, want nothing found", body, s)
 		}

@@ -75,9 +75,15 @@ nightly="tess_0.0.0-nightly.20261128.abc1234_${os}_${arch}.tar.gz"
 cp "$work/release/$archive" "$work/nightly/$nightly"
 cp "$work/release/checksums.txt.sigstore.json" "$work/nightly/"
 (cd "$work/nightly" && { sha256sum "$nightly" 2>/dev/null || shasum -a 256 "$nightly"; } >checksums.txt)
-expect_ok "nightly installs last night's build" env TESS_VERSION= TESS_CHANNEL=nightly TESS_DOWNLOAD_URL="file://$work/nightly"
+feed v9.9.9 nightly-20261128-abc1234 nightly-20261127-0123456
+expect_ok "nightly installs last night's build" env TESS_VERSION= TESS_CHANNEL=nightly TESS_RELEASES_FEED="file://$work/feed" TESS_DOWNLOAD_URL="file://$work/nightly"
 if grep -q "may be broken" "$work/out"; then pass "nightly warns it may be broken"; else bad "nightly warns it may be broken"; fi
+if grep -q "nightly-20261128-abc1234" "$work/out"; then pass "nightly picks the newest nightly"; else bad "nightly picks the newest nightly"; fi
+expect_ok "installs a nightly by its tag" env TESS_VERSION=nightly-20261128-abc1234 TESS_DOWNLOAD_URL="file://$work/nightly"
+feed v9.9.9 nightly
+expect_fail "nightly needs a nightly release" "no nightly release found" env TESS_VERSION= TESS_CHANNEL=nightly TESS_RELEASES_FEED="file://$work/feed"
+feed nightly-20261128-abc1234
 : >"$work/nightly/checksums.txt"
-expect_fail "nightly needs an archive in checksums" "no nightly archive" env TESS_VERSION= TESS_CHANNEL=nightly TESS_DOWNLOAD_URL="file://$work/nightly"
+expect_fail "nightly needs an archive in checksums" "no nightly archive" env TESS_VERSION= TESS_CHANNEL=nightly TESS_RELEASES_FEED="file://$work/feed" TESS_DOWNLOAD_URL="file://$work/nightly"
 
 exit "$failed"
