@@ -31,7 +31,7 @@ describe("safeChangelog", () => {
     expect(safeChangelog("https://tessaly.dev.evil.example/changelog/")).toBeNull();
     expect(safeChangelog("javascript:alert(1)")).toBeNull();
     expect(safeChangelog("")).toBeNull();
-    expect(safeChangelog("https://github.com/Tessaly-dev/tessaly/releases/tag/nightly")).not.toBeNull();
-    expect(safeChangelog("https://github.com/evil/tessaly/releases/tag/nightly")).toBeNull();
+    expect(safeChangelog("https://github.com/Tessaly-dev/tessaly/releases?q=nightly&expanded=true")).not.toBeNull();
+    expect(safeChangelog("https://github.com/evil/tessaly/releases?q=nightly&expanded=true")).toBeNull();
   });
 });

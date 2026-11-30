@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 name: Nightly
 
-# Every night at 02:00 UTC, if main has new commits, this builds main and
-# replaces the files of the one rolling "nightly" pre-release, and pushes
-# ghcr.io/tessaly-dev/tessaly:nightly. Nightly builds are signed like
+# Every night at 02:00 UTC, if main has new commits, this builds main,
+# publishes it as its own pre-release on a nightly-DATE-COMMIT tag, and pushes
+# ghcr.io/tessaly-dev/tessaly:nightly. Releases are immutable once published,
+# so each nightly gets a new release and only the newest three are kept. Nightly builds are signed like
 # releases, but they skip the approval in the release environment and may
 # be broken. They are never on the stable or beta channel. Versions look like
 # 0.0.0-nightly.20261128.abc1234. See docs/wiki/Releasing.md.
@@ -28,7 +29,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
-      contents: write     # move the nightly tag and replace the release files
+      contents: write     # publish the nightly release and delete old ones
       packages: write     # push the nightly image
       id-token: write     # keyless cosign signing and attestations
       attestations: write # store build provenance attestations
@@ -44,8 +45,8 @@ jobs:
       - name: Check for new commits
         id: new
         run: |
-          if [[ "$(git rev-parse -q --verify 'refs/tags/nightly^{commit}')" == "$GITHUB_SHA" ]]; then
-            echo "The nightly already has $GITHUB_SHA."
+          if [[ -n "$(git tag --list 'nightly-*' --points-at "$GITHUB_SHA")" ]]; then
+            echo "A nightly of $GITHUB_SHA exists already."
           else
             echo "build=true" >>"$GITHUB_OUTPUT"
           fi
@@ -129,25 +130,31 @@ jobs:
           subject-digest: ${{ steps.image.outputs.digest }}
           push-to-registry: true
 
-      # One rolling pre-release on the "nightly" tag. Its old files are
-      # replaced, so it always holds tonight's build.
-      - name: Update the nightly release
+      # Published releases are immutable, so each nightly is a new
+      # pre-release. It starts as a draft with every file, then is published,
+      # which creates its tag. Only the newest three nightlies are kept.
+      - name: Publish the nightly release
         if: steps.new.outputs.build == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           version=$(sed -n 's/^.*tess_\(0\.0\.0-nightly\.[0-9a-z.]*\)_linux_amd64\.tar\.gz$/\1/p' dist/checksums.txt)
+          [[ "$version" =~ ^0\.0\.0-nightly\.([0-9]{8})\.([0-9a-f]{7,40})$ ]]
+          tag="nightly-${BASH_REMATCH[1]}-${BASH_REMATCH[2]}"
           notes="Nightly build of main at $GITHUB_SHA, version $version. It is signed, but it is not reviewed as a release and may be broken. Use the stable or beta channel for daily work."
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/nightly" >/dev/null 2>&1; then
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/nightly" -f sha="$GITHUB_SHA" -F force=true >/dev/null
-          else
-            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref=refs/tags/nightly -f sha="$GITHUB_SHA" >/dev/null
-          fi
-          if ! gh release view nightly >/dev/null 2>&1; then
-            gh release create nightly --prerelease --latest=false --verify-tag --title Nightly --notes "$notes"
-          fi
-          gh release edit nightly --prerelease --latest=false --title "Nightly $version" --notes "$notes"
-          for asset in $(gh release view nightly --json assets --jq '.assets[].name'); do
-            gh release delete-asset nightly "$asset" --yes
+          gh release create "$tag" --draft --prerelease --latest=false --target "$GITHUB_SHA" \
+            --title "Nightly $version" --notes "$notes" \
+            dist/*.tar.gz dist/*.sbom.json dist/checksums.txt dist/checksums.txt.sigstore.json
+          gh release edit "$tag" --draft=false --prerelease --latest=false
+
+      - name: Delete old nightly releases
+        if: steps.new.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          old=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.draft == false and (.tag_name | test("^nightly-[0-9]{8}-[0-9a-f]{7,40}$"))) | [.created_at, .tag_name] | @tsv' |
+            sort -r | tail -n +4 | cut -f 2)
+          for tag in $old; do
+            gh release delete "$tag" --cleanup-tag --yes || echo "::warning::Could not delete the $tag release."
           done
-          gh release upload nightly dist/*.tar.gz dist/*.sbom.json dist/checksums.txt dist/checksums.txt.sigstore.json

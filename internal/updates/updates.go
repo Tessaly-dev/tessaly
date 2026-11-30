@@ -23,17 +23,17 @@ import (
 	"golang.org/x/mod/semver"
 )
 
-// DefaultURL is Tessaly's repo in the GitHub API. The checker reads
-// /releases for stable and beta, and /git/ref/tags/nightly for nightly.
+// DefaultURL is Tessaly's repo in the GitHub API. The checker reads its
+// /releases list on every channel.
 const DefaultURL = "https://api.github.com/repos/Tessaly-dev/tessaly"
 
 // URLEnv moves the API base, for tests. It must be https, or http on
 // 127.0.0.1 or localhost.
 const URLEnv = "TESSALY_UPDATE_URL"
 
-// NightlyURL is the rolling nightly pre-release. Nightly users get this link
+// NightlyURL lists the nightly pre-releases. Nightly users get this link
 // instead of the changelog.
-const NightlyURL = "https://github.com/Tessaly-dev/tessaly/releases/tag/nightly"
+const NightlyURL = "https://github.com/Tessaly-dev/tessaly/releases?q=nightly&expanded=true"
 
 // ChangelogURL is the public changelog. Each release has an anchor named
 // after its tag, such as #v0.2.0. The link never comes from the release list.
@@ -44,7 +44,7 @@ const DefaultEvery = 24 * time.Hour
 
 // Channels Tessaly knows. Beta is the newest minor line, such as 0.3.x.
 // Stable is the newest release of the line before it, such as 0.2.x.
-// Nightly is the build of main from the nightly tag.
+// Nightly is the newest build of main, a nightly-DATE-COMMIT pre-release.
 const (
 	Stable  = "stable"
 	Beta    = "beta"
@@ -97,7 +97,7 @@ type Status struct {
 	// Available is true when Latest is newer than Current.
 	Available bool `json:"available"`
 	// ChangelogURL links to Latest in the changelog when Available, or to
-	// the nightly release on nightly.
+	// the nightly releases on nightly.
 	ChangelogURL string `json:"changelogUrl"`
 }
 
@@ -286,22 +286,23 @@ func (c *Checker) release(ctx context.Context) (string, error) {
 	return Pick(tags, c.opts.Channel), nil
 }
 
-var commitRE = regexp.MustCompile(`^[0-9a-f]{40}$`)
+// nightlyTagRE matches a nightly release tag such as
+// nightly-20261130-abc1234 and captures its short commit.
+var nightlyTagRE = regexp.MustCompile(`^nightly-[0-9]{8}-([0-9a-f]{7,40})$`)
 
-// nightly returns the short commit the nightly tag points at.
+// nightly returns the short commit of the newest nightly release. GitHub
+// lists releases newest first.
 func (c *Checker) nightly(ctx context.Context) (string, error) {
-	var ref struct {
-		Object struct {
-			SHA string `json:"sha"`
-		} `json:"object"`
-	}
-	if err := c.get(ctx, "/git/ref/tags/nightly", &ref); err != nil {
+	var list []release
+	if err := c.get(ctx, "/releases?per_page=100", &list); err != nil {
 		return "", err
 	}
-	if !commitRE.MatchString(ref.Object.SHA) {
-		return "", fmt.Errorf("nightly tag: odd commit %q", ref.Object.SHA)
+	for _, r := range list {
+		if m := nightlyTagRE.FindStringSubmatch(r.TagName); m != nil && !r.Draft {
+			return m[1], nil
+		}
 	}
-	return ref.Object.SHA[:7], nil
+	return "", nil
 }
 
 var shortCommitRE = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
