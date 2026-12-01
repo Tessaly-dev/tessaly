@@ -79,6 +79,10 @@ func TestLoadRejects(t *testing.T) {
 		{"resume with prompt", "[agents.x]\ncommand = [\"x\"]\nresume = [\"x\", \"{prompt}\"]\n", 0o600, "does not keep the prompt"},
 		{"chat with prompt", "[agents.x]\ncommand = [\"x\", \"{prompt}\"]\nchat = true\n", 0o600, "first message"},
 		{"chat with resume", "[agents.x]\ncommand = [\"x\"]\nresume = [\"x\"]\nchat = true\n", 0o600, "leave resume empty"},
+		{"negative price", "[prices.my-model]\ninput = -1\n", 0o600, "between 0 and"},
+		{"huge price", "[prices.my-model]\noutput = 1e9\n", 0o600, "between 0 and"},
+		{"bad model name", "[prices.\"my model\"]\ninput = 1\n", 0o600, "model"},
+		{"unknown price key", "[prices.my-model]\ncache = 1\n", 0o600, "unknown setting"},
 		{"resume with prompt file", "[agents.x]\ncommand = [\"x\"]\nresume = [\"x\", \"{prompt_file}\"]\n", 0o600, "does not keep the prompt"},
 	}
 	for _, tt := range tests {
@@ -88,6 +92,16 @@ func TestLoadRejects(t *testing.T) {
 				t.Errorf("err = %v, want it to contain %q", err, tt.wantErr)
 			}
 		})
+	}
+}
+
+func TestLoadPrices(t *testing.T) {
+	cfg, err := Load(writeConfig(t, "[prices.\"claude-opus-5-5\"]\ninput = 4\noutput = 20\ncache_read = 0.2\ncache_write = 5\n", 0o600))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := cfg.Prices["claude-opus-5-5"]; p != (Price{Input: 4, Output: 20, CacheRead: 0.2, CacheWrite: 5}) {
+		t.Errorf("price = %+v", p)
 	}
 }
 

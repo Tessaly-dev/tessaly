@@ -45,7 +45,17 @@ At a `Stop` hook, `tess hook` reads the transcript Claude Code names in `transcr
 | `input_tokens`, `output_tokens` | Fresh input and output tokens |
 | `cache_read_tokens`, `cache_write_tokens` | Prompt cache reads and writes |
 
-The summary shows the total, such as `claude finished its turn, 12.5k tokens`. Other agents keep working as before. A dollar estimate comes later.
+The summary shows the total, such as `claude finished its turn, 12.5k tokens, about $0.03`. Other agents keep working as before.
+
+### Dollar estimate
+
+`hooks.Receiver.Estimate` prices the turn with `prices.Table` when the event is emitted, and adds `cost_usd` (six decimals) to the data. A later price change does not touch older entries. The table has three layers, and the later wins:
+
+1. `prices.Defaults`, list prices in US dollars per million tokens when the release was made. Update them in the same PR as any price change, with the source in the PR description.
+2. Prices set in Settings, in the `prices` table of the store (`GET`, `PUT` and `DELETE /api/v1/prices/{model}`).
+3. `[prices."<model>"]` in config.toml, with `input`, `output`, `cache_read` and `cache_write`. Settings shows these read-only.
+
+A price covers every model name that starts with it, and the longest match wins, so `claude-opus-5` does not price `claude-opus-5-5`. `config.CheckPrice` checks every price from both places: a plain model name and prices from 0 to 10,000. A model with no price gets tokens and no estimate.
 
 ### Adding events
 

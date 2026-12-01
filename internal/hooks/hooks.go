@@ -26,6 +26,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -67,6 +68,10 @@ type run struct {
 type Receiver struct {
 	bus *events.Bus
 	now func() time.Time
+
+	// Estimate, when set, prices a turn's tokens in US dollars. It reports
+	// false when it has no price for the model.
+	Estimate func(ctx context.Context, u Usage) (float64, bool)
 
 	mu   sync.Mutex
 	runs map[[sha256.Size]byte]*run
@@ -140,6 +145,12 @@ func (r *Receiver) Handle(ctx context.Context, m Message) error {
 	if e.Kind == events.AgentTurnEnded && m.Usage != nil && m.Usage.valid() {
 		m.Usage.data(e.Data)
 		e.Summary += ", " + shortCount(m.Usage.Total()) + " tokens"
+		if r.Estimate != nil {
+			if usd, ok := r.Estimate(ctx, *m.Usage); ok {
+				e.Data["cost_usd"] = strconv.FormatFloat(usd, 'f', 6, 64)
+				e.Summary += ", " + dollars(usd)
+			}
+		}
 	}
 	e.Workspace = ws
 	r.bus.Emit(ctx, e)

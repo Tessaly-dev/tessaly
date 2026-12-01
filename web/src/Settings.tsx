@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { AgentSettings } from "./AgentSettings";
 import { Passkeys } from "./Passkeys";
+import { Prices } from "./Prices";
+import type { PricesApi } from "./pricesApi";
 import { UpdateSettings } from "./Updates";
 import type { AgentsApi } from "./agentsApi";
 import type { PasskeyApi } from "./passkey";
 import type { UpdateStatus, UpdatesApi } from "./updatesApi";
 
-export type Section = "agents" | "signin" | "updates";
+export type Section = "agents" | "prices" | "signin" | "updates";
 
 const sections: { key: Section; label: string }[] = [
   { key: "agents", label: "Agents" },
+  { key: "prices", label: "Model prices" },
   { key: "signin", label: "Sign-in and passkeys" },
   { key: "updates", label: "Updates" },
 ];
@@ -18,6 +21,7 @@ type Props = {
   section: Section;
   onSection: (s: Section) => void;
   agents: AgentsApi;
+  prices: PricesApi;
   passkeys: PasskeyApi;
   updates: UpdatesApi;
   update: UpdateStatus | null;
@@ -26,7 +30,17 @@ type Props = {
 };
 
 // Settings shows one section at a time, picked from the list beside it.
-export function Settings({ section, onSection, agents, passkeys, updates, update, onUpdate, onAgentsChange }: Props) {
+export function Settings({
+  section,
+  onSection,
+  agents,
+  prices,
+  passkeys,
+  updates,
+  update,
+  onUpdate,
+  onAgentsChange,
+}: Props) {
   return (
     <div className="page">
       <header className="page-head">
@@ -49,6 +63,7 @@ export function Settings({ section, onSection, agents, passkeys, updates, update
         </nav>
         <div className="settings-body">
           {section === "agents" && <AgentSettings api={agents} passkeys={passkeys} onChange={onAgentsChange} />}
+          {section === "prices" && <Prices api={prices} />}
           {section === "signin" && <Passkeys api={passkeys} />}
           {section === "updates" && <UpdateSettings api={updates} status={update} onChange={onUpdate} />}
         </div>

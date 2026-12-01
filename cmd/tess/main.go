@@ -26,6 +26,7 @@ import (
 	"github.com/tessaly-dev/tessaly/internal/events"
 	"github.com/tessaly-dev/tessaly/internal/forge"
 	"github.com/tessaly-dev/tessaly/internal/hooks"
+	"github.com/tessaly-dev/tessaly/internal/prices"
 	"github.com/tessaly-dev/tessaly/internal/server"
 	"github.com/tessaly-dev/tessaly/internal/store"
 	"github.com/tessaly-dev/tessaly/internal/updates"
@@ -203,7 +204,12 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 
 	// Agents with hooks, such as Claude Code, report their tool calls and
 	// turns to the hook socket.
+	// Turns are priced from the token price table, which Settings edits.
+	priceTable := prices.Table{Config: settings.Prices, Store: db}
 	receiver := hooks.New(bus)
+	receiver.Estimate = func(ctx context.Context, u hooks.Usage) (float64, bool) {
+		return priceTable.Estimate(ctx, u.Model, prices.Tokens{Input: u.Input, Output: u.Output, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite})
+	}
 	hookLn, err := hooks.Listen(home)
 	if err != nil {
 		fmt.Fprintf(stderr, "tess serve: %v\n", err)
@@ -258,6 +264,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		UI:         web.Dist(),
 		Auth:       signIn,
 		Store:      db,
+		Prices:     priceTable,
 		Workspaces: workspaces,
 		Agents:     settings.Agents,
 		Forge:      host,

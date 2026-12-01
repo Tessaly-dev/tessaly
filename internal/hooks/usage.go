@@ -78,6 +78,15 @@ func shortCount(n int64) string {
 	return strconv.FormatInt(n, 10)
 }
 
+// dollars writes an estimate in US dollars, such as "about $0.42" or
+// "under $0.01".
+func dollars(usd float64) string {
+	if usd < 0.005 {
+		return "under $0.01"
+	}
+	return "about $" + strconv.FormatFloat(usd, 'f', 2, 64)
+}
+
 // transcriptLine holds the fields TurnUsage reads from a Claude Code
 // transcript line.
 type transcriptLine struct {

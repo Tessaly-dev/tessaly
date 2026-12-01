@@ -26,6 +26,7 @@ import (
 	"github.com/tessaly-dev/tessaly/internal/checks"
 	"github.com/tessaly-dev/tessaly/internal/config"
 	"github.com/tessaly-dev/tessaly/internal/forge"
+	"github.com/tessaly-dev/tessaly/internal/prices"
 	"github.com/tessaly-dev/tessaly/internal/store"
 	"github.com/tessaly-dev/tessaly/internal/updates"
 	"github.com/tessaly-dev/tessaly/internal/version"
@@ -90,6 +91,8 @@ type Config struct {
 	Updates *updates.Checker
 	// Checkpoints takes and restores snapshots of workspace files.
 	Checkpoints *checkpoint.Taker
+	// Prices is the token price table for cost estimates.
+	Prices prices.Table
 }
 
 // Handler returns the HTTP handler for cfg.
@@ -137,6 +140,10 @@ func Handler(cfg Config) http.Handler {
 	api.Handle("POST /api/v1/agents", cfg.Auth.RequireFreshIfPasskeys(http.HandlerFunc(agents.add)))
 	api.Handle("PUT /api/v1/agents/{name}", cfg.Auth.RequireFreshIfPasskeys(http.HandlerFunc(agents.update)))
 	api.Handle("DELETE /api/v1/agents/{name}", cfg.Auth.RequireFreshIfPasskeys(http.HandlerFunc(agents.remove)))
+	priceTable := priceHandlers{table: cfg.Prices}
+	api.HandleFunc("GET /api/v1/prices", priceTable.list)
+	api.HandleFunc("PUT /api/v1/prices/{model}", priceTable.set)
+	api.HandleFunc("DELETE /api/v1/prices/{model}", priceTable.remove)
 	api.HandleFunc("POST /api/v1/workspaces/{id}/start", agents.start)
 	api.HandleFunc("POST /api/v1/workspaces/{id}/resume", agents.resume)
 	api.HandleFunc("POST /api/v1/workspaces/{id}/stop", agents.stop)

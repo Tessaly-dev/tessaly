@@ -1820,6 +1820,41 @@ div.tool,
   border-radius: var(--radius);
 }
 
+/* Model prices: a table that scrolls sideways on a phone. */
+.prices-wrap {
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.prices {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.prices th,
+.prices td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.prices tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.prices thead th {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.prices input {
+  width: 6.5rem;
+}
+
 .toggle {
   display: flex;
   gap: 0.5rem;

@@ -137,6 +137,38 @@ func TestSendReadsTurnUsage(t *testing.T) {
 	t.Fatal("no event from the socket")
 }
 
+func TestHandleEstimatesCost(t *testing.T) {
+	r, s, ws := setup(t)
+	ctx := context.Background()
+	r.Estimate = func(_ context.Context, u Usage) (float64, bool) {
+		switch u.Model {
+		case "priced":
+			return 0.4219, true
+		case "cheap":
+			return 0.001, true
+		}
+		return 0, false
+	}
+	token, _ := r.Register(ws, "claude")
+	stop := hookJSON(t, map[string]any{"hook_event_name": "Stop"})
+	for _, model := range []string{"priced", "cheap", "unknown"} {
+		if err := r.Handle(ctx, Message{Token: token, Hook: stop, Usage: &Usage{Model: model, Output: 10}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, _ := s.ActivityLog(ctx, ws, 0, 10)
+	want := []struct{ summary, cost string }{
+		{"claude finished its turn, 10 tokens", ""},
+		{"claude finished its turn, 10 tokens, under $0.01", "0.001000"},
+		{"claude finished its turn, 10 tokens, about $0.42", "0.421900"},
+	}
+	for i, w := range want {
+		if list[i].Summary != w.summary || list[i].Data["cost_usd"] != w.cost {
+			t.Errorf("entry %d = %q %q, want %q %q", i, list[i].Summary, list[i].Data["cost_usd"], w.summary, w.cost)
+		}
+	}
+}
+
 func TestShortCount(t *testing.T) {
 	for n, want := range map[int64]string{0: "0", 950: "950", 12_345: "12.3k", 1_234_567: "1.2M"} {
 		if got := shortCount(n); got != want {
