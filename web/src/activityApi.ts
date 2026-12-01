@@ -20,6 +20,7 @@ export const kindLabels: Record<string, string> = {
   "agent.started": "Agent started",
   "agent.resumed": "Agent resumed",
   "agent.waiting": "Waiting for you",
+  "agent.approval": "Asked permission",
   "agent.stopped": "Agent stopped",
   "agent.exited": "Agent exited",
   "pr.opened": "Pull request opened",

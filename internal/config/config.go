@@ -77,6 +77,10 @@ type Agent struct {
 	// worktree, such as ["claude", "--continue"]. It is optional, and it
 	// takes no placeholders, because Tessaly does not keep the prompt.
 	Resume []string `toml:"resume"`
+	// Chat is true for an agent that speaks ACP, the Agent Client
+	// Protocol. Tessaly then shows it as a chat, sends the prompt as the
+	// first message, and reopens the last conversation on the next start.
+	Chat bool `toml:"chat"`
 }
 
 var agentNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
@@ -154,6 +158,16 @@ func CheckAgent(name string, a Agent) error {
 	for _, arg := range a.Resume {
 		if arg == "{prompt}" || arg == "{prompt_file}" {
 			return fmt.Errorf("agent %q: resume cannot use %s, because Tessaly does not keep the prompt", name, arg)
+		}
+	}
+	if a.Chat {
+		for _, arg := range a.Command {
+			if arg == "{prompt}" || arg == "{prompt_file}" {
+				return fmt.Errorf("agent %q: a chat agent gets the prompt as its first message, so its command cannot use %s", name, arg)
+			}
+		}
+		if len(a.Resume) > 0 {
+			return fmt.Errorf("agent %q: a chat agent reopens its last conversation on its own, so leave resume empty", name)
 		}
 	}
 	return nil

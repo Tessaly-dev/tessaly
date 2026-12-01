@@ -11,17 +11,32 @@ type Preset struct {
 	Label   string   `json:"label"`
 	Command []string `json:"command"`
 	Resume  []string `json:"resume,omitempty"`
+	// Chat is true for a command that speaks ACP, which Tessaly shows as a
+	// chat.
+	Chat bool `json:"chat,omitempty"`
+	// Install is the command that installs the program, shown when it is
+	// missing. Tessaly never runs it.
+	Install string `json:"install,omitempty"`
 	// Path is where the program was found on the daemon's PATH, or empty.
 	Path string `json:"path"`
 }
 
-// Presets lists the agent CLIs Tessaly knows. Each command starts the CLI's
-// interactive session with the prompt as its first message.
+// Presets lists the agent CLIs Tessaly knows. Chat presets come first: they
+// speak ACP, some through a small adapter program the user installs.
+// Terminal presets start the CLI's own interactive screen with the prompt as
+// its first message.
 var Presets = []Preset{
-	{Name: "claude", Label: "Claude Code", Command: []string{"claude", PromptPlaceholder}, Resume: []string{"claude", "--continue"}},
-	{Name: "codex", Label: "Codex CLI", Command: []string{"codex", PromptPlaceholder}, Resume: []string{"codex", "resume", "--last"}},
-	{Name: "gemini", Label: "Gemini CLI", Command: []string{"gemini", "--prompt-interactive", PromptPlaceholder}},
-	{Name: "opencode", Label: "opencode", Command: []string{"opencode", "--prompt", PromptPlaceholder}, Resume: []string{"opencode", "--continue"}},
+	{Name: "claude", Label: "Claude Code", Command: []string{"claude-agent-acp"}, Chat: true,
+		Install: "npm install -g @zed-industries/claude-agent-acp"},
+	{Name: "codex", Label: "Codex CLI", Command: []string{"codex-acp"}, Chat: true,
+		Install: "npm install -g @zed-industries/codex-acp"},
+	{Name: "gemini", Label: "Gemini CLI", Command: []string{"gemini", "--acp"}, Chat: true},
+	{Name: "opencode", Label: "opencode", Command: []string{"opencode", "acp"}, Chat: true},
+
+	{Name: "claude-terminal", Label: "Claude Code (terminal)", Command: []string{"claude", PromptPlaceholder}, Resume: []string{"claude", "--continue"}},
+	{Name: "codex-terminal", Label: "Codex CLI (terminal)", Command: []string{"codex", PromptPlaceholder}, Resume: []string{"codex", "resume", "--last"}},
+	{Name: "gemini-terminal", Label: "Gemini CLI (terminal)", Command: []string{"gemini", "--prompt-interactive", PromptPlaceholder}},
+	{Name: "opencode-terminal", Label: "opencode (terminal)", Command: []string{"opencode", "--prompt", PromptPlaceholder}, Resume: []string{"opencode", "--continue"}},
 	{Name: "aider", Label: "Aider", Command: []string{"aider", "--message-file", PromptFilePlaceholder}},
 }
 

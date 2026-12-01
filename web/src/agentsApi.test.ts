@@ -12,8 +12,8 @@ describe("agentsApi", () => {
     const api = agentsApi(fetcher);
     await api.list();
     await api.presets();
-    await api.add({ name: "claude", command: ["claude", "{prompt}"], resume: [] });
-    await api.update({ name: "my agent/..", command: ["x"], resume: ["y"] });
+    await api.add({ name: "claude", command: ["claude", "{prompt}"], resume: [], chat: false });
+    await api.update({ name: "my agent/..", command: ["x"], resume: [], chat: true });
     await api.remove("claude");
     expect(seen.map((s) => `${s.init?.method} ${s.url}`)).toEqual([
       "GET /api/v1/agents",
@@ -22,14 +22,14 @@ describe("agentsApi", () => {
       "PUT /api/v1/agents/my%20agent%2F..",
       "DELETE /api/v1/agents/claude",
     ]);
-    expect(seen[2].init?.body).toBe('{"name":"claude","command":["claude","{prompt}"],"resume":[]}');
-    expect(seen[3].init?.body).toBe('{"command":["x"],"resume":["y"]}');
+    expect(seen[2].init?.body).toBe('{"name":"claude","command":["claude","{prompt}"],"resume":[],"chat":false}');
+    expect(seen[3].init?.body).toBe('{"command":["x"],"resume":[],"chat":true}');
   });
 
   it("throws the daemon's error", async () => {
     const fetcher = (async () =>
       new Response(JSON.stringify({ error: "cannot find the program" }), { status: 400 })) as unknown as typeof fetch;
-    await expect(agentsApi(fetcher).add({ name: "x", command: ["x"], resume: [] })).rejects.toThrow(
+    await expect(agentsApi(fetcher).add({ name: "x", command: ["x"], resume: [], chat: false })).rejects.toThrow(
       "cannot find the program",
     );
   });

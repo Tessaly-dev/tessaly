@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/tessaly-dev/tessaly/internal/auth"
+	"github.com/tessaly-dev/tessaly/internal/chat"
 	"github.com/tessaly-dev/tessaly/internal/checks"
 	"github.com/tessaly-dev/tessaly/internal/config"
 	"github.com/tessaly-dev/tessaly/internal/forge"
@@ -136,6 +137,16 @@ func Handler(cfg Config) http.Handler {
 	api.HandleFunc("POST /api/v1/workspaces/{id}/stop", agents.stop)
 	api.HandleFunc("GET /api/v1/workspaces/{id}/output", agents.output)
 	api.HandleFunc("GET /api/v1/workspaces/{id}/terminal", agents.terminal)
+	ch := chatHandlers{ws: ws}
+	api.HandleFunc("GET /api/v1/workspaces/{id}/chat", ch.stream)
+	api.HandleFunc("POST /api/v1/workspaces/{id}/chat/messages", ch.send)
+	api.HandleFunc("POST /api/v1/workspaces/{id}/chat/answer", ch.answer(false))
+	// "Always allow" lets the agent act without asking again, so it needs a
+	// fresh passkey check once a passkey exists.
+	api.Handle("POST /api/v1/workspaces/{id}/chat/answer-always", cfg.Auth.RequireFreshIfPasskeys(ch.answer(true)))
+	api.HandleFunc("POST /api/v1/workspaces/{id}/chat/cancel", ch.cancel)
+	api.HandleFunc("POST /api/v1/workspaces/{id}/chat/mode", ch.choose((*chat.Session).SetMode))
+	api.HandleFunc("POST /api/v1/workspaces/{id}/chat/model", ch.choose((*chat.Session).SetModel))
 	up := updateHandlers{checker: cfg.Updates}
 	api.HandleFunc("GET /api/v1/updates", up.status)
 	api.HandleFunc("PUT /api/v1/updates", up.set)

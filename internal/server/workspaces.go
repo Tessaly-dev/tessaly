@@ -29,6 +29,9 @@ type workspaceView struct {
 	// Waiting is true when the agent runs but has been quiet for a while,
 	// so it probably waits for input.
 	Waiting bool `json:"waiting,omitempty"`
+	// Approval is true when a chat agent waits for you to answer a
+	// permission request.
+	Approval bool `json:"approval,omitempty"`
 	// Checks is the CI status of the workspace's pull request, if known.
 	Checks *checks.Summary `json:"checks,omitempty"`
 }
@@ -41,7 +44,7 @@ func (h workspaceHandlers) list(w http.ResponseWriter, r *http.Request) {
 	}
 	views := make([]workspaceView, len(list))
 	for i, ws := range list {
-		views[i] = workspaceView{Workspace: ws, Waiting: h.manager.Waiting(ws.ID)}
+		views[i] = workspaceView{Workspace: ws, Waiting: h.manager.Waiting(ws.ID), Approval: h.manager.Approval(ws.ID)}
 		if s, ok := h.checks.Get(ws.ID); ok {
 			views[i].Checks = &s
 		}
