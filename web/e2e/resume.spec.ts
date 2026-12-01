@@ -21,7 +21,7 @@ test("resume an agent that a restart of tess cut off", async ({ page }) => {
   await page.goto(`${daemon.url}/#token=${daemon.token}`);
   await addRepo(page, daemon.repo);
   await newWorkspace(page, "long-task", "keep going");
-  await expect(page.locator(".xterm-rows")).toContainText("task: keep going");
+  await expect(page.getByLabel("Agent screen as text")).toContainText("task: keep going");
 
   // Restart tess. Nothing runs again until you press Resume.
   await daemon.restart();
@@ -33,7 +33,7 @@ test("resume an agent that a restart of tess cut off", async ({ page }) => {
   // Resume opens the workspace with the agent running again.
   await input.getByRole("button", { name: "Resume long-task" }).click();
   await expect(page.locator(".chip")).toHaveText("Working");
-  await expect(page.locator(".xterm-rows")).toContainText("resumed");
+  await expect(page.getByLabel("Agent screen as text")).toContainText("resumed");
 
   expect(errors).toEqual([]);
 });

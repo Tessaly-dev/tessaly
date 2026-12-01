@@ -64,7 +64,7 @@ test("set up agents in Settings and run one, with no config file or restart", as
   await page.getByRole("combobox", { name: "Agent" }).selectOption("claude-terminal");
   await page.getByLabel("What should the agent do?").fill("fix the login; rm -rf ~");
   await page.getByRole("button", { name: "Start agent" }).click();
-  await expect(page.locator(".xterm-rows")).toContainText("fake claude: fix the login; rm -rf ~");
+  await expect(page.getByLabel("Agent screen as text")).toContainText("fake claude: fix the login; rm -rf ~");
   await page.getByRole("button", { name: "Stop agent" }).click();
   await expect(page.getByRole("button", { name: "Start agent" })).toBeVisible();
 

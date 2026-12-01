@@ -119,6 +119,19 @@ export function passkeyApi(fetcher: typeof fetch = apiFetch, webauthn?: WebAuthn
 
 // passkeysWork reports whether this page can use passkeys: the browser has
 // WebAuthn and the page is on the address the daemon accepts them from.
+// confirmFresh asks for a passkey when you have one and have not used it in
+// the last few minutes, before a change that needs a fresh check. Without
+// passkeys there is nothing to ask, and the daemon still has the last word.
+export async function confirmFresh(api: PasskeyApi): Promise<void> {
+  let current;
+  try {
+    current = await api.list();
+  } catch {
+    return; // Passkeys are off.
+  }
+  if (current.passkeys.length > 0 && !current.fresh) await api.verify();
+}
+
 export function passkeysWork(origin: string, here: string = window.location.origin): boolean {
   return origin !== "" && here === origin && typeof PublicKeyCredential === "function";
 }

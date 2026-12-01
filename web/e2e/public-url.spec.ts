@@ -35,6 +35,7 @@ test("the UI and the terminal work at public_url", async ({ page }) => {
 
   // The terminal's WebSocket passes the Origin check on the public host.
   await newWorkspace(page, "public-name", "hello from a VPN name");
+  await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Terminal" }).click();
   await expect(page.locator(".xterm-rows")).toContainText("task: hello from a VPN name");
 
   // Passkeys need https, so Sign-in and passkeys points to localhost.

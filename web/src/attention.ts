@@ -65,6 +65,12 @@ export function attention(ws: Workspace): Attention {
   }
 }
 
+// statusLabel is the status chip text for ws. A permission request gets its
+// own label, so you know an answer unblocks the agent.
+export function statusLabel(ws: Workspace): string {
+  return ws.state === "running" && ws.approval ? "Needs your approval" : statusText[attention(ws)];
+}
+
 // reason is one short line on why a workspace sits in its group.
 export function reason(ws: Workspace): string {
   switch (ws.state) {
@@ -73,7 +79,9 @@ export function reason(ws: Workspace): string {
     case "ready":
       return ws.prUrl ? prReason(ws) : "No agent has run yet";
     case "running":
-      return ws.waiting ? "Quiet for a few seconds, probably waiting for your reply" : "Working";
+      if (ws.approval) return `${ws.agent ?? "The agent"} asks permission`;
+      if (ws.waiting) return ws.chat ? "Waiting for your reply" : "Quiet for a few seconds, probably waiting for your reply";
+      return "Working";
     case "failed":
       return ws.error || "Failed";
     case "archived":

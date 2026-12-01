@@ -49,38 +49,44 @@ describe("AgentPanel", () => {
     expect(screen.getByLabelText("What should the agent do next?")).toBeTruthy();
   });
 
-  it("shows the terminal for a run, keyed by state and agent", () => {
+  it("shows a terminal agent as text first, and the live terminal on request", () => {
     const seen: string[] = [];
     const terminal = (p: { workspaceId: number; session: string }) => {
-      seen.push(`${p.workspaceId}:${p.session}`);
+      seen.push(`terminal ${p.workspaceId}:${p.session}`);
       return <div>terminal</div>;
     };
-    const { rerender } = render(
-      <AgentPanel ws={ws} agents={agents} api={fakeApi()} onChange={async () => undefined} terminal={terminal} />,
-    );
-    expect(screen.queryByText("terminal")).toBeNull();
+    const screenView = (p: { workspaceId: number; session: string }) => {
+      seen.push(`screen ${p.workspaceId}:${p.session}`);
+      return <div>screen text</div>;
+    };
+    const props = { agents, api: fakeApi(), onChange: async () => undefined, terminal, screen: screenView };
+    const { rerender } = render(<AgentPanel ws={ws} {...props} />);
+    expect(screen.queryByText("screen text")).toBeNull();
 
-    rerender(
-      <AgentPanel
-        ws={{ ...ws, state: "running", agent: "aider" }}
-        agents={agents}
-        api={fakeApi()}
-        onChange={async () => undefined}
-        terminal={terminal}
-      />,
-    );
+    rerender(<AgentPanel ws={{ ...ws, state: "running", agent: "aider" }} {...props} />);
+    expect(screen.getByText("screen text")).toBeTruthy();
+    expect(screen.getByText(/aider has no chat connection/)).toBeTruthy();
+    expect(seen.at(-1)).toBe("screen 1:running-aider");
+
+    fireEvent.click(screen.getByRole("button", { name: "Terminal" }));
     expect(screen.getByText("terminal")).toBeTruthy();
-    expect(seen.at(-1)).toBe("1:running-aider");
+    expect(seen.at(-1)).toBe("terminal 1:running-aider");
+    expect(screen.getByRole("button", { name: "Terminal" }).getAttribute("aria-pressed")).toBe("true");
+    cleanup();
+
+    // The choice is remembered.
+    render(<AgentPanel ws={{ ...ws, state: "running", agent: "aider" }} {...props} />);
+    expect(screen.getByText("terminal")).toBeTruthy();
   });
 
-  it("sends messages to a running agent through the terminal", () => {
+  it("sends messages to a running terminal agent", () => {
     const sent: string[] = [];
-    const terminal = (p: { input: { current: ((text: string) => void) | null } }) => {
+    const screenView = (p: { input: { current: ((text: string) => void) | null } }) => {
       p.input.current = (text) => sent.push(text);
       return null;
     };
     const running = { ...ws, state: "running", agent: "aider", waiting: true };
-    render(<AgentPanel ws={running} agents={agents} api={fakeApi()} onChange={async () => undefined} terminal={terminal} />);
+    render(<AgentPanel ws={running} agents={agents} api={fakeApi()} onChange={async () => undefined} screen={screenView} />);
 
     expect(screen.getByRole("status").textContent).toContain("aider is probably waiting for your reply");
     const box = screen.getByLabelText("Message to aider");
@@ -96,6 +102,24 @@ describe("AgentPanel", () => {
     fireEvent.keyDown(box, { key: "Enter" });
     fireEvent.click(screen.getByRole("button", { name: "y" }));
     expect(sent).toEqual(["use the old cookie", "line one", "y"]);
+  });
+
+  it("shows a chat agent as a chat, with no view switch or terminal message box", () => {
+    const chat = (p: { ws: Workspace }) => <div>chat with {p.ws.agent}</div>;
+    const running = { ...ws, state: "running", agent: "gemini", chat: true, waiting: true };
+    const { rerender } = render(
+      <AgentPanel ws={running} agents={agents} api={fakeApi()} onChange={async () => undefined} chat={chat} />,
+    );
+    expect(screen.getByText("chat with gemini")).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "View" })).toBeNull();
+    expect(screen.queryByLabelText("Message to gemini")).toBeNull();
+
+    // After the run, the chat stays and the start form comes back.
+    rerender(
+      <AgentPanel ws={{ ...running, state: "exited", exitCode: 0 }} agents={agents} api={fakeApi()} onChange={async () => undefined} chat={chat} />,
+    );
+    expect(screen.getByText("chat with gemini")).toBeTruthy();
+    expect(screen.getByLabelText("What should the agent do next?")).toBeTruthy();
   });
 
   it("sends you to Settings to add an agent", () => {

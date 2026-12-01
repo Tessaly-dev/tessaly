@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { fromLines, toLines, type AgentsApi, type Preset } from "./agentsApi";
-import type { PasskeyApi } from "./passkey";
+import { confirmFresh, type PasskeyApi } from "./passkey";
 import type { Agent } from "./workspaces";
 
 type Props = {
@@ -40,23 +40,11 @@ export function AgentSettings({ api, passkeys, onChange }: Props) {
       .catch(() => setPresets([]));
   }, [api, load]);
 
-  // confirmPasskey asks for a passkey when you have one and have not used
-  // it in the last few minutes. Without passkeys there is nothing to ask.
-  async function confirmPasskey() {
-    let current;
-    try {
-      current = await passkeys.list();
-    } catch {
-      return; // Passkeys are off. The daemon still has the last word.
-    }
-    if (current.passkeys.length > 0 && !current.fresh) await passkeys.verify();
-  }
-
   async function run(action: () => Promise<unknown>): Promise<boolean> {
     setBusy(true);
     setError(null);
     try {
-      await confirmPasskey();
+      await confirmFresh(passkeys);
       await action();
       return true;
     } catch (err: unknown) {

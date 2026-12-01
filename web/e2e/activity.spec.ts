@@ -20,7 +20,7 @@ test("the activity tab lists what happened in a workspace", async ({ page }) => 
   await page.goto(`${daemon.url}/#token=${daemon.token}`);
   await addRepo(page, daemon.repo);
   await newWorkspace(page, "timeline", "write notes");
-  await expect(page.locator(".xterm-rows")).toContainText("task: write notes");
+  await expect(page.getByLabel("Agent screen as text")).toContainText("task: write notes");
 
   await page.getByRole("tab", { name: "Activity" }).click();
   const activity = page.getByRole("region", { name: "Activity" });
