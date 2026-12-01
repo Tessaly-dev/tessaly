@@ -20,6 +20,7 @@ import (
 	"github.com/tessaly-dev/tessaly/internal/auth"
 	"github.com/tessaly-dev/tessaly/internal/checks"
 	"github.com/tessaly-dev/tessaly/internal/config"
+	"github.com/tessaly-dev/tessaly/internal/events"
 	"github.com/tessaly-dev/tessaly/internal/store"
 	"github.com/tessaly-dev/tessaly/internal/updates"
 	"github.com/tessaly-dev/tessaly/internal/version"
@@ -51,18 +52,22 @@ func testConfig(t *testing.T, port int, ui fstest.MapFS) Config {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
+	bus := events.New(db)
+	manager := workspace.NewManager(db, t.TempDir())
+	manager.Events = bus
 	return Config{
 		Port:       port,
 		UI:         ui,
 		Auth:       auth.New(testToken),
 		Store:      db,
-		Workspaces: workspace.NewManager(db, t.TempDir()),
+		Workspaces: manager,
 		Checks:     checks.New(db, fakeForge{}, time.Hour),
 		Updates:    updates.New(updates.Options{Current: "v0.1.0", URL: "http://127.0.0.1:1/none", Settings: db}),
 		Agents: map[string]config.Agent{
 			"echo":  {Command: []string{"printf", "said: %s\\n", "{prompt}"}},
 			"sleep": {Command: []string{"sleep", "60"}, Resume: []string{"printf", "resumed\\n"}},
 			"file":  {Command: []string{"cat", "{prompt_file}"}},
+			"write": {Command: []string{"sh", "-c", `printf '%s\n' "$1" > made.txt`, "sh", "{prompt}"}},
 		},
 	}
 }
@@ -352,6 +357,7 @@ func TestAPINeedsSignIn(t *testing.T) {
 		"GET /api/v1/agents/presets", "POST /api/v1/agents", "PUT /api/v1/agents/x", "DELETE /api/v1/agents/x",
 		"POST /api/v1/workspaces/1/start", "POST /api/v1/workspaces/1/resume", "POST /api/v1/workspaces/1/stop",
 		"GET /api/v1/workspaces/1/output", "GET /api/v1/workspaces/1/terminal",
+		"GET /api/v1/workspaces/1/activity",
 		"GET /api/v1/passkeys", "POST /api/v1/passkeys/register/begin", "POST /api/v1/passkeys/register/finish",
 		"POST /api/v1/passkeys/verify/begin", "POST /api/v1/passkeys/verify/finish", "DELETE /api/v1/passkeys/1",
 	} {

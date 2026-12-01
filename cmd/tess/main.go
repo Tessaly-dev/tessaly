@@ -21,6 +21,7 @@ import (
 	"github.com/tessaly-dev/tessaly/internal/checks"
 	"github.com/tessaly-dev/tessaly/internal/config"
 	"github.com/tessaly-dev/tessaly/internal/control"
+	"github.com/tessaly-dev/tessaly/internal/events"
 	"github.com/tessaly-dev/tessaly/internal/forge"
 	"github.com/tessaly-dev/tessaly/internal/server"
 	"github.com/tessaly-dev/tessaly/internal/store"
@@ -188,7 +189,11 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		printSignIn(stdout, local, token, tokenPath)
 	}
 
+	// Every feature reports what happens in a workspace on the bus, which
+	// keeps the activity log.
+	bus := events.New(db)
 	workspaces := workspace.NewManager(db, home)
+	workspaces.Events = bus
 	if err := workspaces.Recover(startCtx); err != nil {
 		fmt.Fprintf(stderr, "tess serve: %v\n", err)
 		return 1
@@ -207,6 +212,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	// The budget caps background calls across all of them.
 	host := &forge.Auto{GitHub: forge.GitHub{Budget: forge.NewBudget(forge.DefaultPerHour)}}
 	watcher := checks.New(db, host, checks.DefaultEvery)
+	watcher.Events = bus
 	go watcher.Run(ctx)
 
 	updateURL, err := updates.URLFromEnv()

@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tessaly-dev/tessaly/internal/events"
 	"github.com/tessaly-dev/tessaly/internal/gitx"
 	"github.com/tessaly-dev/tessaly/internal/store"
 )
@@ -57,6 +58,9 @@ type Manager struct {
 	// IdleAfter is how long a running agent stays quiet before it counts
 	// as waiting. NewManager sets it to DefaultIdleAfter.
 	IdleAfter time.Duration
+	// Events gets what happens in each workspace, for the activity log.
+	// Nil drops the events.
+	Events *events.Bus
 }
 
 // NewManager returns a Manager that keeps worktrees and transcripts in the
@@ -123,7 +127,13 @@ func (m *Manager) Create(ctx context.Context, repo store.Repo, slug string) (sto
 	if err := gitx.AddWorktree(ctx, repo.Path, path, branch, base); err != nil {
 		return m.fail(ctx, ws, err)
 	}
-	return m.move(ctx, ws, Ready, "")
+	ws, err = m.move(ctx, ws, Ready, "")
+	if err == nil {
+		m.Events.Emit(ctx, events.Event{Workspace: ws.ID, Kind: events.WorkspaceCreated,
+			Summary: "Created branch " + branch + " in " + repo.Name,
+			Data:    map[string]string{"branch": branch, "base": base}})
+	}
+	return ws, err
 }
 
 // Archive removes the workspace's worktree and keeps its branch. It refuses a
@@ -154,7 +164,12 @@ func (m *Manager) Archive(ctx context.Context, repo store.Repo, ws store.Workspa
 			return ws, err
 		}
 	}
-	return m.move(ctx, ws, Archived, "")
+	ws, err = m.move(ctx, ws, Archived, "")
+	if err == nil {
+		m.Events.Emit(ctx, events.Event{Workspace: ws.ID, Kind: events.WorkspaceArchived,
+			Summary: "Archived the workspace. The branch " + ws.Branch + " is kept"})
+	}
+	return ws, err
 }
 
 // Recover fixes workspaces that tess left behind when it stopped: Creating
@@ -174,6 +189,11 @@ func (m *Manager) Recover(ctx context.Context) error {
 			err = m.store.SetWorkspaceRun(ctx, ws.ID, ws.Agent, nil, EndInterrupted)
 			if err == nil {
 				_, err = m.move(ctx, ws, Exited, "tess stopped while the agent was running")
+			}
+			if err == nil {
+				m.Events.Emit(ctx, events.Event{Workspace: ws.ID, Kind: events.AgentStopped,
+					Summary: "tess stopped while " + ws.Agent + " was running",
+					Data:    map[string]string{"agent": ws.Agent, "ended": EndInterrupted}})
 			}
 		}
 		if err != nil {
@@ -197,6 +217,7 @@ func (m *Manager) move(ctx context.Context, ws store.Workspace, to State, errTex
 // fail marks ws as failed with cause and returns cause.
 func (m *Manager) fail(ctx context.Context, ws store.Workspace, cause error) (store.Workspace, error) {
 	ws, err := m.move(ctx, ws, Failed, cause.Error())
+	m.Events.Emit(ctx, events.Event{Workspace: ws.ID, Kind: events.WorkspaceFailed, Summary: cause.Error()})
 	if err != nil {
 		return ws, errors.Join(cause, err)
 	}

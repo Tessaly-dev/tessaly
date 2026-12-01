@@ -51,6 +51,7 @@ Platform rules:
 | `internal/control` | The host-only control socket and daemon lock behind `tess auth reset` |
 | `internal/checks` | Keeps the status of each workspace's pull request (checks, merged or closed, merge conflicts), asking less often once checks finish |
 | `internal/config` | Finds the data folder (`~/.tessaly` or `$TESSALY_HOME`) and loads `config.toml`, including agents and `public_url` |
+| `internal/events` | The event bus. Features report what happens in a workspace with `Bus.Emit`; the bus removes secrets, writes the activity log and tells subscribers |
 | `internal/forge` | The one place Tessaly talks to a code host: the `CodeHost` interface, the provider picked from the `origin` host, the GitHub provider through `gh`, and the call budget |
 | `internal/gitx` | Runs git with fixed argv arrays, never a shell |
 | `internal/ptyx` | Runs a program under a pseudo-terminal, keeps its recent output and stops its process group |
@@ -65,6 +66,17 @@ Platform rules:
 | `docs/wiki/` | Developer pages published to the GitHub wiki |
 
 Add a row here when you add a package.
+
+## Activity events
+
+Every feature that does something in a workspace reports it on the event bus, so it shows on the workspace's Activity tab. When you add a feature:
+
+1. Add a `Kind` for each new thing that happens to `internal/events/events.go`, and to `Kinds`.
+2. Call `Emit` where it happens, with a one-line `Summary` people can read and any details in `Data`. Never put secrets, tokens, file contents or environment variables in an event. The bus removes common secret patterns as a safety net, not as a promise.
+3. Give the kind a label in `web/src/activityApi.ts`. `TestKindsHaveLabels` fails until you do.
+4. Assert the event in the feature's tests.
+
+Anything that should react to events subscribes with `Bus.Subscribe` instead of being called by the feature. See [Activity](docs/wiki/Activity.md).
 
 ## Making a change
 
@@ -131,6 +143,7 @@ Test agents are plain commands such as `sh` and `cat`, so the tests need no real
 - [ ] New files and directories use 0600 and 0700 permissions.
 - [ ] New dependencies are pinned and justified in the PR description. New GitHub Actions are pinned to a full commit SHA.
 - [ ] `docs/threat-model.md` lists any new control, with the test that proves it.
+- [ ] New workspace actions emit activity events, and no event carries a secret.
 
 ## Reporting security issues
 

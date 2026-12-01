@@ -121,6 +121,8 @@ func Handler(cfg Config) http.Handler {
 	api.HandleFunc("POST /api/v1/workspaces/{id}/archive", ws.archive)
 	api.HandleFunc("GET /api/v1/workspaces/{id}/diff", ws.diff)
 	api.HandleFunc("POST /api/v1/workspaces/{id}/ship", ws.ship)
+	act := activityHandlers{ws: ws}
+	api.HandleFunc("GET /api/v1/workspaces/{id}/activity", act.activity)
 	agents := agentHandlers{agents: cfg.Agents, store: cfg.Store, ws: ws}
 	api.HandleFunc("GET /api/v1/agents", agents.list)
 	api.HandleFunc("GET /api/v1/agents/presets", agents.presets)

@@ -63,8 +63,8 @@ func TestAgentsList(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&list); err != nil {
 		t.Fatal(err)
 	}
-	if len(list) != 3 || list[0].Name != "echo" || list[1].Name != "file" || list[2].Name != "sleep" {
-		t.Errorf("agents = %+v, want echo, file and sleep", list)
+	if len(list) != 4 || list[0].Name != "echo" || list[1].Name != "file" || list[2].Name != "sleep" || list[3].Name != "write" {
+		t.Errorf("agents = %+v, want echo, file, sleep and write", list)
 	}
 }
 

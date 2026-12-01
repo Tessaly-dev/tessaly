@@ -1823,3 +1823,63 @@ label.inline {
 .card-item .bar.dot-idle {
   background: var(--idle-fg);
 }
+
+/* Activity */
+.activity {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  border-left: 2px solid var(--line);
+}
+
+.timeline .event {
+  display: grid;
+  grid-template-columns: 5.5rem 1fr;
+  gap: 0.75rem;
+  padding: 0.45rem 0 0.45rem 0.9rem;
+  position: relative;
+}
+
+.timeline .event::before {
+  content: "";
+  position: absolute;
+  left: -6px;
+  top: 0.85rem;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+
+.timeline time {
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
+  padding-top: 0.1rem;
+}
+
+.event-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  align-items: baseline;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.event-body q {
+  flex-basis: 100%;
+}
+
+@media (max-width: 600px) {
+  .timeline .event {
+    grid-template-columns: 1fr;
+    gap: 0.1rem;
+  }
+}
