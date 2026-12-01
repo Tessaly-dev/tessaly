@@ -32,6 +32,8 @@ const (
 	AgentApproval      Kind = "agent.approval"
 	AgentStopped       Kind = "agent.stopped"
 	AgentExited        Kind = "agent.exited"
+	AgentTool          Kind = "agent.tool"
+	AgentTurnEnded     Kind = "agent.turn"
 	CheckpointTaken    Kind = "checkpoint.taken"
 	CheckpointRestored Kind = "checkpoint.restored"
 	PROpened           Kind = "pr.opened"
@@ -44,6 +46,7 @@ const (
 var Kinds = []Kind{
 	WorkspaceCreated, WorkspaceFailed, WorkspaceArchived,
 	AgentStarted, AgentResumed, AgentWaiting, AgentApproval, AgentStopped, AgentExited,
+	AgentTool, AgentTurnEnded,
 	CheckpointTaken, CheckpointRestored,
 	PROpened, PRPushed, PRChecksChanged, PRStateChanged,
 }

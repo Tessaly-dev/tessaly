@@ -10,11 +10,12 @@ let daemon: Daemon;
 let bin: string;
 
 // A fake "claude" on the daemon's PATH, so Settings offers it in one click.
-// It prints its prompt, then echoes what you type.
+// It prints its prompt (the last argument, after the --settings file that
+// sets up Tessaly's hooks), then echoes what you type.
 test.beforeAll(async () => {
   bin = mkdtempSync(path.join(tmpdir(), "tess-e2e-bin-"));
   const claude = path.join(bin, "claude");
-  writeFileSync(claude, '#!/bin/sh\necho "fake claude: $1"\nexec cat\n');
+  writeFileSync(claude, '#!/bin/sh\nfor a; do last="$a"; done\necho "fake claude: $last"\nexec cat\n');
   chmodSync(claude, 0o755);
   daemon = await startDaemon(47_908, "", { PATH: `${bin}:${process.env.PATH ?? ""}` }, false);
 });

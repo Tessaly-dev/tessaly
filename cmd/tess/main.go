@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"os/signal"
@@ -24,6 +25,7 @@ import (
 	"github.com/tessaly-dev/tessaly/internal/control"
 	"github.com/tessaly-dev/tessaly/internal/events"
 	"github.com/tessaly-dev/tessaly/internal/forge"
+	"github.com/tessaly-dev/tessaly/internal/hooks"
 	"github.com/tessaly-dev/tessaly/internal/server"
 	"github.com/tessaly-dev/tessaly/internal/store"
 	"github.com/tessaly-dev/tessaly/internal/updates"
@@ -37,6 +39,7 @@ const usage = `Usage: tess <command> [flags]
 Commands:
   serve        Run the Tessaly server on 127.0.0.1
   auth reset   Remove every passkey, end every session and make a new token
+  hook         Used by agent hooks to report tool calls to tess serve
   version      Print the version
   help         Show this help
 
@@ -68,6 +71,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "serve":
 		return serve(ctx, args[1:], stdout, stderr)
+	case "hook":
+		return hook(stdin, stderr)
 	case "auth":
 		if len(args) < 2 || args[1] != "reset" {
 			fmt.Fprint(stderr, "Usage: tess auth reset\n")
@@ -195,6 +200,21 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	bus := events.New(db)
 	workspaces := workspace.NewManager(db, home)
 	workspaces.Events = bus
+
+	// Agents with hooks, such as Claude Code, report their tool calls and
+	// turns to the hook socket.
+	receiver := hooks.New(bus)
+	hookLn, err := hooks.Listen(home)
+	if err != nil {
+		fmt.Fprintf(stderr, "tess serve: %v\n", err)
+		return 1
+	}
+	go receiver.Serve(ctx, hookLn)
+	if self, err := os.Executable(); err == nil {
+		workspaces.Hooks = &workspace.Hooks{Register: receiver.Register, Socket: hooks.SocketPath(home), Tess: self}
+	} else {
+		slog.Warn("agent hooks are off: cannot find the tess binary", "err", err)
+	}
 	taker := checkpoint.New(db, bus, workspaces)
 	go taker.Run(ctx)
 	if err := workspaces.Recover(startCtx); err != nil {

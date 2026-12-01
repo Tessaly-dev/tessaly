@@ -150,7 +150,7 @@ func (m *Manager) start(ctx context.Context, ws store.Workspace, agentName strin
 	header := fmt.Sprintf("\r\n--- tess: starting %s at %s ---\r\n", agentName, time.Now().UTC().Format(time.RFC3339))
 	_, _ = transcript.Write([]byte(header))
 
-	r := &run{recorded: make(chan struct{}), end: EndExited}
+	r := &run{recorded: make(chan struct{}), end: EndExited, hooksDone: func() {}}
 	if isChat {
 		id, agent := ws.ID, agentName
 		s, err := chat.Start(chat.Options{
@@ -164,14 +164,21 @@ func (m *Manager) start(ctx context.Context, ws store.Workspace, agentName strin
 		}
 		r.proc, r.chat = s, s
 	} else {
-		proc, err := ptyx.Start(argv, ws.Path, agentEnv(os.Environ(), ws), transcript)
+		argv, env, hooksDone, err := m.withHooks(ws, agentName, argv, agentEnv(os.Environ(), ws))
 		if err != nil {
 			_ = transcript.Close()
 			return ws, err
 		}
-		r.proc, r.tty = proc, proc
+		proc, err := ptyx.Start(argv, ws.Path, env, transcript)
+		if err != nil {
+			hooksDone()
+			_ = transcript.Close()
+			return ws, err
+		}
+		r.proc, r.tty, r.hooksDone = proc, proc, hooksDone
 	}
 	fail := func(err error) (store.Workspace, error) {
+		r.hooksDone()
 		r.proc.Stop(ctx, 0)
 		_ = transcript.Close()
 		return ws, err
@@ -214,6 +221,8 @@ type run struct {
 	// end is how the run ends, unless the agent exits first. Stop and
 	// StopAll set it. Guarded by Manager.runMu.
 	end string
+	// hooksDone ends the run's hook secret.
+	hooksDone func()
 }
 
 // watch waits for the agent to exit, then records how it ended.
@@ -224,6 +233,7 @@ func (m *Manager) watch(ws store.Workspace, r *run, transcript *cappedFile) {
 	} else {
 		<-r.proc.Done()
 	}
+	r.hooksDone()
 	code := r.proc.ExitCode()
 	_, _ = transcript.WriteNote(fmt.Sprintf("\r\n--- tess: exited with code %d ---\r\n", code))
 	_ = transcript.Close()

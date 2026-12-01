@@ -61,6 +61,9 @@ type Manager struct {
 	// Events gets what happens in each workspace, for the activity log.
 	// Nil drops the events.
 	Events *events.Bus
+	// Hooks, when set, lets agents that support hooks report their tool
+	// calls and turns. See hooks.go.
+	Hooks *Hooks
 }
 
 // NewManager returns a Manager that keeps worktrees and transcripts in the
