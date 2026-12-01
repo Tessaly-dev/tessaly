@@ -95,10 +95,12 @@ func (r *Receiver) Register(ws int64, agent string) (token string, done func()) 
 	}
 }
 
-// Message is what "tess hook" sends: the run secret and the hook's JSON.
+// Message is what "tess hook" sends: the run secret, the hook's JSON and,
+// at the end of a turn, the turn's token usage.
 type Message struct {
 	Token string          `json:"token"`
 	Hook  json.RawMessage `json:"hook"`
+	Usage *Usage          `json:"usage,omitempty"`
 }
 
 // ErrUnknownRun means the secret does not name a running agent.
@@ -135,6 +137,10 @@ func (r *Receiver) Handle(ctx context.Context, m Message) error {
 	if !ok {
 		return nil
 	}
+	if e.Kind == events.AgentTurnEnded && m.Usage != nil && m.Usage.valid() {
+		m.Usage.data(e.Data)
+		e.Summary += ", " + shortCount(m.Usage.Total()) + " tokens"
+	}
 	e.Workspace = ws
 	r.bus.Emit(ctx, e)
 	return nil
@@ -142,11 +148,12 @@ func (r *Receiver) Handle(ctx context.Context, m Message) error {
 
 // hook holds the fields Tessaly reads from a Claude Code hook.
 type hook struct {
-	Event     string          `json:"hook_event_name"`
-	Tool      string          `json:"tool_name"`
-	Input     json.RawMessage `json:"tool_input"`
-	CWD       string          `json:"cwd"`
-	SessionID string          `json:"session_id"`
+	Event      string          `json:"hook_event_name"`
+	Tool       string          `json:"tool_name"`
+	Input      json.RawMessage `json:"tool_input"`
+	CWD        string          `json:"cwd"`
+	SessionID  string          `json:"session_id"`
+	Transcript string          `json:"transcript_path"`
 }
 
 // event turns h into an activity event, or reports false for a hook that
@@ -281,14 +288,22 @@ func (r *Receiver) serveConn(ctx context.Context, conn net.Conn) {
 	}
 }
 
-// Send passes one hook's JSON to the daemon, for "tess hook". It cuts a
-// tool's output away when the message is too big, since Tessaly does not
-// log it.
+// Send passes one hook's JSON to the daemon, for "tess hook". At the end of
+// a turn it adds the turn's token usage from the agent's transcript, so the
+// daemon never opens a file the agent names. It cuts a tool's output away
+// when the message is too big, since Tessaly does not log it.
 func Send(socket, token string, hookJSON []byte) error {
+	var usage *Usage
+	var h hook
+	if json.Unmarshal(hookJSON, &h) == nil && h.Event == "Stop" && h.Transcript != "" {
+		if u, err := TurnUsage(h.Transcript); err == nil {
+			usage = &u
+		}
+	}
 	if len(hookJSON) > MaxMessage-1024 {
 		hookJSON = trim(hookJSON)
 	}
-	msg, err := json.Marshal(Message{Token: token, Hook: hookJSON})
+	msg, err := json.Marshal(Message{Token: token, Hook: hookJSON, Usage: usage})
 	if err != nil {
 		return err
 	}
