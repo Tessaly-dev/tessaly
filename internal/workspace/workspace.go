@@ -233,23 +233,3 @@ func (m *Manager) worktreePath(repoName, slug string) (string, error) {
 	}
 	return p, nil
 }
-
-// WhileIdle runs fn on workspace id, fresh from the store, while no agent
-// can start, ship or archive in it. It refuses with ErrConflict unless the
-// workspace has a worktree and no agent runs there. Restoring a checkpoint
-// uses it, so the agent cannot write files during the restore.
-func (m *Manager) WhileIdle(ctx context.Context, id int64, fn func(store.Workspace) error) error {
-	m.runMu.Lock()
-	defer m.runMu.Unlock()
-	ws, err := m.store.Workspace(ctx, id)
-	if err != nil {
-		return err
-	}
-	if s := State(ws.State); s != Ready && s != Exited {
-		return fmt.Errorf("%w: stop the agent first", ErrConflict)
-	}
-	if m.shipping[id] {
-		return fmt.Errorf("%w: the workspace is shipping", ErrConflict)
-	}
-	return fn(ws)
-}

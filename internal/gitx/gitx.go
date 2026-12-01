@@ -36,9 +36,6 @@ type opts struct {
 	timeout time.Duration
 	// stdin feeds git's standard input.
 	stdin io.Reader
-	// env adds variables, such as GIT_INDEX_FILE, after the GIT_* ones from
-	// the daemon's own environment are removed.
-	env []string
 }
 
 // runOpts runs git like run, with o applied. Git always runs in a new
@@ -66,7 +63,6 @@ func runOpts(ctx context.Context, dir string, o opts, args ...string) (string, e
 		"GIT_TERMINAL_PROMPT=0", // Never wait for a password on a terminal.
 		"GIT_OPTIONAL_LOCKS=0",  // Read commands must not take index locks.
 	)
-	cmd.Env = append(cmd.Env, o.env...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	cmd.Stdin = o.stdin
 	var stdout, stderr bytes.Buffer
