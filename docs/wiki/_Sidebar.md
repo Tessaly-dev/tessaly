@@ -6,6 +6,7 @@
 - [Workspaces](Workspaces)
 - [Agents](Agents)
 - [Pull requests](Pull-requests)
+- [Activity and checkpoints](Activity-and-checkpoints)
 - [Updates](Updates)
 - [Releasing](Releasing)
 - [Threat model](Threat-model)

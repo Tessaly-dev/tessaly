@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tessaly-dev/tessaly/internal/events"
 	"github.com/tessaly-dev/tessaly/internal/forge"
 	"github.com/tessaly-dev/tessaly/internal/store"
 )
@@ -225,5 +226,49 @@ func TestRunStopsAndKicks(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("Run did not stop")
+	}
+}
+
+func TestReportsChangesToTheActivityLog(t *testing.T) {
+	ctx := context.Background()
+	s, err := store.Open(ctx, filepath.Join(t.TempDir(), "tessaly.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	repo, err := s.AddRepo(ctx, "app", "/src/app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws := store.Workspace{RepoID: repo.ID, Slug: "fix", Branch: "tess/fix", Base: "b", Path: "/w/fix", State: "exited"}
+	if err := s.AddWorkspace(ctx, &ws); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetWorkspacePR(ctx, ws.ID, "https://github.com/a/b/pull/1"); err != nil {
+		t.Fatal(err)
+	}
+
+	f := &fakeForge{checks: []forge.Check{{Name: "CI", Bucket: "pending"}}}
+	w := New(s, f, time.Hour)
+	w.Events = events.New(s)
+	w.Update(ctx) // The first answer is not a change.
+	f.checks = []forge.Check{{Name: "CI", Bucket: "pass"}}
+	w.Update(ctx)
+	w.Update(ctx) // No change, no entry.
+	f.state = "merged"
+	w.Update(ctx)
+
+	list, err := s.ActivityLog(ctx, ws.ID, 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 2 {
+		t.Fatalf("activity = %+v, want 2 entries", list)
+	}
+	if list[1].Kind != string(events.PRChecksChanged) || list[1].Summary != "Checks passed" {
+		t.Errorf("older entry = %+v", list[1])
+	}
+	if list[0].Kind != string(events.PRStateChanged) || list[0].Summary != "The pull request is merged" {
+		t.Errorf("newer entry = %+v", list[0])
 	}
 }

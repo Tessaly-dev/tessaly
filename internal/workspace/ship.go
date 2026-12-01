@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/tessaly-dev/tessaly/internal/events"
 	"github.com/tessaly-dev/tessaly/internal/forge"
 	"github.com/tessaly-dev/tessaly/internal/gitx"
 	"github.com/tessaly-dev/tessaly/internal/store"
@@ -80,6 +81,8 @@ func (m *Manager) Ship(ctx context.Context, id int64, title, body string, f forg
 		return ws, &ShipError{"push", err}
 	}
 	if ws.PRURL != "" {
+		m.Events.Emit(ctx, events.Event{Workspace: ws.ID, Kind: events.PRPushed,
+			Summary: "Pushed " + ws.Branch + " to the pull request", Data: map[string]string{"url": ws.PRURL}})
 		return ws, nil
 	}
 	url, err := f.OpenChange(ctx, ws.Path, ws.Branch, title, body)
@@ -90,6 +93,8 @@ func (m *Manager) Ship(ctx context.Context, id int64, title, body string, f forg
 		return ws, err
 	}
 	ws.PRURL = url
+	m.Events.Emit(ctx, events.Event{Workspace: ws.ID, Kind: events.PROpened,
+		Summary: "Opened a pull request: " + title, Data: map[string]string{"url": url}})
 	return ws, nil
 }
 

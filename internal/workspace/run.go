@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/tessaly-dev/tessaly/internal/events"
 	"github.com/tessaly-dev/tessaly/internal/ptyx"
 	"github.com/tessaly-dev/tessaly/internal/store"
 )
@@ -58,7 +59,28 @@ func (m *Manager) Start(ctx context.Context, ws store.Workspace, agentName strin
 	if err != nil {
 		return ws, err
 	}
-	return m.start(ctx, ws, agentName, argv, prompt)
+	ws, err = m.start(ctx, ws, agentName, argv, prompt)
+	if err == nil {
+		data := map[string]string{"agent": agentName}
+		if first := firstLine(prompt); first != "" {
+			data["prompt"] = first
+		}
+		m.Events.Emit(ctx, events.Event{Workspace: ws.ID, Kind: events.AgentStarted, Summary: "Started " + agentName, Data: data})
+	}
+	return ws, err
+}
+
+// firstLine returns the first non-blank line of s, cut to 200 bytes.
+func firstLine(s string) string {
+	for line := range strings.Lines(s) {
+		if line = strings.TrimSpace(line); line != "" {
+			if len(line) > 200 {
+				line = strings.ToValidUTF8(line[:200], "") + "…"
+			}
+			return line
+		}
+	}
+	return ""
 }
 
 // ErrNotInterrupted means the workspace's last run was not cut off by tess
@@ -78,7 +100,12 @@ func (m *Manager) Resume(ctx context.Context, id int64, argv []string) (store.Wo
 	if ws.State != string(Exited) || ws.Ended != EndInterrupted {
 		return ws, fmt.Errorf("%w: %w", ErrConflict, ErrNotInterrupted)
 	}
-	return m.start(ctx, ws, ws.Agent, argv, "")
+	ws, err = m.start(ctx, ws, ws.Agent, argv, "")
+	if err == nil {
+		m.Events.Emit(ctx, events.Event{Workspace: ws.ID, Kind: events.AgentResumed, Summary: "Resumed " + ws.Agent,
+			Data: map[string]string{"agent": ws.Agent}})
+	}
+	return ws, err
 }
 
 // start runs argv in ws. ws must be fresh from the store, and the caller
@@ -148,7 +175,7 @@ type run struct {
 // watch waits for the agent to exit, then records how it ended.
 func (m *Manager) watch(ws store.Workspace, r *run, transcript *cappedFile) {
 	defer close(r.recorded)
-	<-r.proc.Done()
+	m.watchIdle(ws, r.proc)
 	code := r.proc.ExitCode()
 	_, _ = transcript.WriteNote(fmt.Sprintf("\r\n--- tess: exited with code %d ---\r\n", code))
 	_ = transcript.Close()
@@ -165,6 +192,44 @@ func (m *Manager) watch(ws store.Workspace, r *run, transcript *cappedFile) {
 	ws.State = string(Running)
 	if _, err := m.move(ctx, ws, Exited, ""); err != nil {
 		slog.Error("record agent exit", "workspace", ws.ID, "err", err)
+	}
+	e := events.Event{Workspace: ws.ID, Kind: events.AgentExited,
+		Summary: fmt.Sprintf("%s exited with code %d", ws.Agent, code),
+		Data:    map[string]string{"agent": ws.Agent, "exitCode": strconv.Itoa(code), "ended": r.end}}
+	switch r.end {
+	case EndStopped:
+		e.Kind, e.Summary = events.AgentStopped, "You stopped "+ws.Agent
+	case EndInterrupted:
+		e.Kind, e.Summary = events.AgentStopped, "tess stopped "+ws.Agent+" as it shut down"
+	}
+	m.Events.Emit(ctx, e)
+}
+
+// watchIdle returns once proc exits. Until then it emits AgentWaiting each
+// time the agent goes quiet for m.IdleAfter, which usually means it ended a
+// turn and waits for you. That event also takes a checkpoint.
+func (m *Manager) watchIdle(ws store.Workspace, proc *ptyx.Process) {
+	every := min(m.IdleAfter/2, time.Second)
+	if every <= 0 {
+		every = time.Second
+	}
+	t := time.NewTicker(every)
+	defer t.Stop()
+	quiet := false
+	for {
+		select {
+		case <-proc.Done():
+			return
+		case <-t.C:
+			last := proc.LastOutput()
+			now := time.Since(last) >= m.IdleAfter
+			if now && !quiet {
+				m.Events.Emit(context.Background(), events.Event{Workspace: ws.ID, Kind: events.AgentWaiting,
+					Summary: ws.Agent + " went quiet and is probably waiting for you",
+					Data:    map[string]string{"agent": ws.Agent}})
+			}
+			quiet = now
+		}
 	}
 }
 

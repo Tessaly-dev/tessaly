@@ -24,7 +24,7 @@ export const statusText: Record<Attention, string> = {
 };
 
 // WorkspaceTab is a view of one workspace.
-export type WorkspaceTab = "agent" | "changes" | "pr";
+export type WorkspaceTab = "agent" | "changes" | "pr" | "activity";
 
 // nextStep is the one action that moves a workspace forward, and the tab it
 // opens. Archived work has none.

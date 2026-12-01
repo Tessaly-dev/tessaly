@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/tessaly-dev/tessaly/internal/auth"
+	"github.com/tessaly-dev/tessaly/internal/checkpoint"
 	"github.com/tessaly-dev/tessaly/internal/checks"
 	"github.com/tessaly-dev/tessaly/internal/config"
 	"github.com/tessaly-dev/tessaly/internal/forge"
@@ -86,6 +87,8 @@ type Config struct {
 	Checks *checks.Watcher
 	// Updates looks for new Tessaly releases.
 	Updates *updates.Checker
+	// Checkpoints takes and restores snapshots of workspace files.
+	Checkpoints *checkpoint.Taker
 }
 
 // Handler returns the HTTP handler for cfg.
@@ -121,6 +124,10 @@ func Handler(cfg Config) http.Handler {
 	api.HandleFunc("POST /api/v1/workspaces/{id}/archive", ws.archive)
 	api.HandleFunc("GET /api/v1/workspaces/{id}/diff", ws.diff)
 	api.HandleFunc("POST /api/v1/workspaces/{id}/ship", ws.ship)
+	act := activityHandlers{ws: ws, checkpoints: cfg.Checkpoints}
+	api.HandleFunc("GET /api/v1/workspaces/{id}/activity", act.activity)
+	api.HandleFunc("GET /api/v1/workspaces/{id}/checkpoints", act.list)
+	api.HandleFunc("POST /api/v1/workspaces/{id}/checkpoints/{cp}/restore", act.restore)
 	agents := agentHandlers{agents: cfg.Agents, store: cfg.Store, ws: ws}
 	api.HandleFunc("GET /api/v1/agents", agents.list)
 	api.HandleFunc("GET /api/v1/agents/presets", agents.presets)
