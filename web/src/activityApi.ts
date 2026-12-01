@@ -11,6 +11,19 @@ export type Entry = {
   data?: Record<string, string>;
 };
 
+// Checkpoint is a snapshot of a workspace's files.
+export type Checkpoint = {
+  id: number;
+  workspaceId: number;
+  at: string;
+  reason: string;
+  commit: string;
+  files: number;
+  added: number;
+  removed: number;
+  changes: string;
+};
+
 // kindLabels names each kind of event. Every kind the daemon emits needs a
 // label here: a Go test (internal/events) checks it.
 export const kindLabels: Record<string, string> = {
@@ -22,6 +35,8 @@ export const kindLabels: Record<string, string> = {
   "agent.waiting": "Waiting for you",
   "agent.stopped": "Agent stopped",
   "agent.exited": "Agent exited",
+  "checkpoint.taken": "Checkpoint",
+  "checkpoint.restored": "Checkpoint restored",
   "pr.opened": "Pull request opened",
   "pr.pushed": "Pushed",
   "pr.checks": "Checks",
@@ -43,6 +58,21 @@ export async function fetchActivity(id: number, before?: number, fetcher: typeof
   const res = await fetcher(`${base(id)}/activity${q}`);
   if (!res.ok) throw await errorFrom(res, "loading activity");
   return (await res.json()) as Entry[];
+}
+
+// fetchCheckpoints returns the workspace's checkpoints, newest first.
+export async function fetchCheckpoints(id: number, fetcher: typeof fetch = apiFetch): Promise<Checkpoint[]> {
+  const res = await fetcher(`${base(id)}/checkpoints`);
+  if (!res.ok) throw await errorFrom(res, "loading checkpoints");
+  return (await res.json()) as Checkpoint[];
+}
+
+// restoreCheckpoint rolls the files back to checkpoint cp. It returns the
+// checkpoint that holds the files from before, to undo it.
+export async function restoreCheckpoint(id: number, cp: number, fetcher: typeof fetch = apiFetch): Promise<Checkpoint> {
+  const res = await fetcher(`${base(id)}/checkpoints/${encodeURIComponent(String(cp))}/restore`, { method: "POST" });
+  if (!res.ok) throw await errorFrom(res, "restoring the checkpoint");
+  return (await res.json()) as Checkpoint;
 }
 
 // mergeEntries adds fresh entries to the list, newest first, without
