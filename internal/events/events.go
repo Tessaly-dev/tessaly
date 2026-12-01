@@ -6,7 +6,7 @@
 // such as the checkpoint taker.
 //
 // A new feature adds its kinds below, emits them, and gives each kind a
-// label in web/src/activity.ts. TestKindsHaveLabels fails until it does.
+// label in web/src/activityApi.ts. TestKindsHaveLabels fails until it does.
 package events
 
 import (

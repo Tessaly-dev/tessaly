@@ -27,7 +27,7 @@ Agents run in a plain terminal, so Tessaly cannot see their tool calls, commands
 
 ### Adding events
 
-See "Activity events" in [CONTRIBUTING](https://github.com/tessaly-dev/tessaly/blob/main/CONTRIBUTING.md). In short: add the kind, emit it, label it in `web/src/activity.ts`, and test it. `TestKindsHaveLabels` checks every kind has a label.
+See "Activity events" in [CONTRIBUTING](https://github.com/tessaly-dev/tessaly/blob/main/CONTRIBUTING.md). In short: add the kind, emit it, label it in `web/src/activityApi.ts`, and test it. `TestKindsHaveLabels` checks every kind has a label.
 
 ## Checkpoints
 

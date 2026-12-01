@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useCallback, useEffect, useState } from "react";
-import { fetchActivity, label, mergeEntries, restoreCheckpoint, timeOf, type Entry } from "./activity";
+import { fetchActivity, label, mergeEntries, restoreCheckpoint, timeOf, type Entry } from "./activityApi";
 import { pollMs } from "./useWorkspaces";
 
 type Props = {

@@ -74,7 +74,7 @@ Every feature that does something in a workspace reports it on the event bus, so
 
 1. Add a `Kind` for each new thing that happens to `internal/events/events.go`, and to `Kinds`.
 2. Call `Emit` where it happens, with a one-line `Summary` people can read and any details in `Data`. Never put secrets, tokens, file contents or environment variables in an event. The bus removes common secret patterns as a safety net, not as a promise.
-3. Give the kind a label in `web/src/activity.ts`. `TestKindsHaveLabels` fails until you do.
+3. Give the kind a label in `web/src/activityApi.ts`. `TestKindsHaveLabels` fails until you do.
 4. Assert the event in the feature's tests.
 
 Anything that should react to events, such as checkpoints, subscribes with `Bus.Subscribe` instead of being called by the feature. See [Activity and checkpoints](docs/wiki/Activity-and-checkpoints.md).

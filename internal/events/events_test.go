@@ -148,13 +148,13 @@ func TestRedact(t *testing.T) {
 // TestKindsHaveLabels checks that the UI has a label for every kind, so a
 // new kind cannot ship without one.
 func TestKindsHaveLabels(t *testing.T) {
-	src, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "activity.ts"))
+	src, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "activityApi.ts"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, k := range Kinds {
 		if !strings.Contains(string(src), `"`+string(k)+`"`) {
-			t.Errorf("web/src/activity.ts has no label for %q", k)
+			t.Errorf("web/src/activityApi.ts has no label for %q", k)
 		}
 	}
 }

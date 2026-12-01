@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Activity } from "./Activity";
-import { label, mergeEntries, type Checkpoint, type Entry } from "./activity";
+import { label, mergeEntries, type Checkpoint, type Entry } from "./activityApi";
 
 const entries: Entry[] = [
   { id: 3, workspaceId: 1, at: "2026-12-01T10:02:00Z", kind: "checkpoint.taken", summary: "Checkpoint 2: 1 file changed (+1 −0)", data: { checkpoint: "2" } },
