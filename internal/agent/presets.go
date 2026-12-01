@@ -27,9 +27,9 @@ type Preset struct {
 // its first message.
 var Presets = []Preset{
 	{Name: "claude", Label: "Claude Code", Command: []string{"claude-agent-acp"}, Chat: true,
-		Install: "npm install -g @zed-industries/claude-agent-acp"},
+		Install: "npm install -g @agentclientprotocol/claude-agent-acp"},
 	{Name: "codex", Label: "Codex CLI", Command: []string{"codex-acp"}, Chat: true,
-		Install: "npm install -g @zed-industries/codex-acp"},
+		Install: "npm install -g @agentclientprotocol/codex-acp"},
 	{Name: "gemini", Label: "Gemini CLI", Command: []string{"gemini", "--acp"}, Chat: true},
 	{Name: "opencode", Label: "opencode", Command: []string{"opencode", "acp"}, Chat: true},
 
