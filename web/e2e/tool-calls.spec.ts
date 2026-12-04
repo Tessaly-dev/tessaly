@@ -31,7 +31,7 @@ test("tool calls from Claude Code hooks show on the activity tab", async ({ page
   await page.goto(`${daemon.url}/#token=${daemon.token}`);
   await addRepo(page, daemon.repo);
   await newWorkspace(page, "hooked", "fix the login");
-  await expect(page.locator(".xterm-rows")).toContainText("task: fix the login");
+  await expect(page.getByLabel("Agent screen as text")).toContainText("task: fix the login");
 
   await page.getByRole("tab", { name: "Activity" }).click();
   const activity = page.getByRole("region", { name: "Activity" });
