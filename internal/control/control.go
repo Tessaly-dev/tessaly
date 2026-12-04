@@ -236,3 +236,11 @@ func Call(home, cmd string, v any) error {
 	}
 	return json.Unmarshal(r.Data, v)
 }
+
+// PeerUID returns the OS user ID of the process at the other end of c.
+// Other sockets in the control folder, such as the hook socket, use it to
+// refuse other users.
+func PeerUID(c *net.UnixConn) (int, error) {
+	uid, _, err := peer(c)
+	return uid, err
+}

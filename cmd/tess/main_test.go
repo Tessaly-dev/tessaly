@@ -194,3 +194,18 @@ func TestServePrintsPublicURL(t *testing.T) {
 		t.Errorf("bad public_url: code %d, stderr %q, want 1 and an error", code, stderr.String())
 	}
 }
+
+func TestHookNeverFails(t *testing.T) {
+	// Without the environment tess sets up, the hook does nothing.
+	t.Setenv("TESSALY_HOOK_TOKEN", "")
+	var stderr bytes.Buffer
+	if code := hook(strings.NewReader(`{"hook_event_name":"Stop"}`), &stderr); code != 0 || stderr.Len() != 0 {
+		t.Errorf("hook without env = %d, %q", code, stderr.String())
+	}
+	// With a daemon that is not running, it says so and still exits 0.
+	t.Setenv("TESSALY_HOOK_TOKEN", "x")
+	t.Setenv("TESSALY_HOOK_SOCKET", filepath.Join(t.TempDir(), "none.sock"))
+	if code := hook(strings.NewReader(`{"hook_event_name":"Stop"}`), &stderr); code != 0 || !strings.Contains(stderr.String(), "tess hook:") {
+		t.Errorf("hook without daemon = %d, %q", code, stderr.String())
+	}
+}

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package checkpoint snapshots each workspace's files so you can roll its
-// code back to an earlier point. It takes a checkpoint when the agent goes
-// quiet (the usual end of a turn) and when it stops, by listening on the
+// code back to an earlier point. It takes a checkpoint when the agent ends
+// a turn (reported by its hooks) or goes quiet, and when it stops, by listening on the
 // event bus. A checkpoint is a git commit kept under refs/tessaly, so it
 // costs only the files that changed. See gitx.Snapshot for what it holds.
 package checkpoint
@@ -66,7 +66,7 @@ func (t *Taker) Run(ctx context.Context) {
 func (t *Taker) handle(ctx context.Context, e events.Event) {
 	var err error
 	switch e.Kind {
-	case events.AgentWaiting:
+	case events.AgentWaiting, events.AgentTurnEnded:
 		_, err = t.Take(ctx, e.Workspace, ReasonTurn)
 	case events.AgentExited, events.AgentStopped:
 		_, err = t.Take(ctx, e.Workspace, ReasonExit)
