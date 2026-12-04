@@ -1858,6 +1858,10 @@ label.inline {
   background: var(--line-strong);
 }
 
+.timeline .event-checkpoint::before {
+  background: var(--accent);
+}
+
 .timeline time {
   font-size: 0.85em;
   font-variant-numeric: tabular-nums;
@@ -1875,6 +1879,18 @@ label.inline {
 
 .event-body q {
   flex-basis: 100%;
+}
+
+.event-body .confirm {
+  flex-basis: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 8px 12px;
+}
+
+.event-body .confirm p {
+  margin: 0 0 8px;
 }
 
 @media (max-width: 600px) {

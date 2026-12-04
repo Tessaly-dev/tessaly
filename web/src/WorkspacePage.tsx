@@ -139,7 +139,7 @@ export function WorkspacePage({ ws, repo, agents, api, refresh, tab, onTab, onHo
                 </>
               )}
               {tab === "pr" && <Ship key={ws.id} ws={ws} onChange={refresh} />}
-              {tab === "activity" && <Activity key={ws.id} workspaceId={ws.id} />}
+              {tab === "activity" && <Activity key={ws.id} workspaceId={ws.id} running={running} onChange={refresh} />}
             </div>
             <aside className="rail" aria-label="Details">
               <section className="card">

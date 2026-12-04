@@ -7,6 +7,7 @@
 - [Agents](Agents)
 - [Pull requests](Pull-requests)
 - [Activity](Activity)
+- [Checkpoints](Checkpoints)
 - [Updates](Updates)
 - [Releasing](Releasing)
 - [Threat model](Threat-model)

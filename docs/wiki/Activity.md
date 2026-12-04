@@ -19,6 +19,7 @@ A nil `*Bus` drops events, so tests that do not care need not make one.
 | `workspace.created`, `workspace.failed`, `workspace.archived` | `workspace.Manager` |
 | `agent.started`, `agent.resumed`, `agent.stopped`, `agent.exited` | `workspace.Manager` |
 | `agent.waiting` | `workspace.Manager.watchIdle`, when the agent prints nothing for `IdleAfter` (5 s) |
+| `checkpoint.taken`, `checkpoint.restored` | `checkpoint.Taker`, see [Checkpoints](Checkpoints) |
 | `pr.opened`, `pr.pushed` | `workspace.Manager.Ship` |
 | `pr.checks`, `pr.state` | `checks.Watcher`, when the check result or the pull request state changes |
 

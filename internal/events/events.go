@@ -2,7 +2,8 @@
 
 // Package events is Tessaly's event bus. Every feature reports what happens
 // in a workspace by calling Bus.Emit. The bus removes secrets from the
-// event, stores it in the activity log and hands it to every subscriber.
+// event, stores it in the activity log and hands it to every subscriber,
+// such as the checkpoint taker.
 //
 // A new feature adds its kinds below, emits them, and gives each kind a
 // label in web/src/activityApi.ts. TestKindsHaveLabels fails until it does.
@@ -22,25 +23,28 @@ type Kind string
 
 // The event kinds. Keep them in Kinds too.
 const (
-	WorkspaceCreated  Kind = "workspace.created"
-	WorkspaceFailed   Kind = "workspace.failed"
-	WorkspaceArchived Kind = "workspace.archived"
-	AgentStarted      Kind = "agent.started"
-	AgentResumed      Kind = "agent.resumed"
-	AgentWaiting      Kind = "agent.waiting"
-	AgentApproval     Kind = "agent.approval"
-	AgentStopped      Kind = "agent.stopped"
-	AgentExited       Kind = "agent.exited"
-	PROpened          Kind = "pr.opened"
-	PRPushed          Kind = "pr.pushed"
-	PRChecksChanged   Kind = "pr.checks"
-	PRStateChanged    Kind = "pr.state"
+	WorkspaceCreated   Kind = "workspace.created"
+	WorkspaceFailed    Kind = "workspace.failed"
+	WorkspaceArchived  Kind = "workspace.archived"
+	AgentStarted       Kind = "agent.started"
+	AgentResumed       Kind = "agent.resumed"
+	AgentWaiting       Kind = "agent.waiting"
+	AgentApproval      Kind = "agent.approval"
+	AgentStopped       Kind = "agent.stopped"
+	AgentExited        Kind = "agent.exited"
+	CheckpointTaken    Kind = "checkpoint.taken"
+	CheckpointRestored Kind = "checkpoint.restored"
+	PROpened           Kind = "pr.opened"
+	PRPushed           Kind = "pr.pushed"
+	PRChecksChanged    Kind = "pr.checks"
+	PRStateChanged     Kind = "pr.state"
 )
 
 // Kinds lists every kind, for the test that checks the UI labels.
 var Kinds = []Kind{
 	WorkspaceCreated, WorkspaceFailed, WorkspaceArchived,
 	AgentStarted, AgentResumed, AgentWaiting, AgentApproval, AgentStopped, AgentExited,
+	CheckpointTaken, CheckpointRestored,
 	PROpened, PRPushed, PRChecksChanged, PRStateChanged,
 }
 
@@ -50,7 +54,7 @@ type Event struct {
 	Kind      Kind
 	// Summary is one line for people to read.
 	Summary string
-	// Data holds details, such as an agent name or a link.
+	// Data holds details, such as a checkpoint ID or a file count.
 	Data map[string]string
 }
 
