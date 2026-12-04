@@ -16,6 +16,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/tessaly-dev/tessaly/internal/chat"
+	"github.com/tessaly-dev/tessaly/internal/events"
 	"github.com/tessaly-dev/tessaly/internal/ptyx"
 	"github.com/tessaly-dev/tessaly/internal/store"
 )
@@ -51,6 +53,18 @@ var ErrTooManyRunning = fmt.Errorf("%d agents are running already. Stop one firs
 // Start writes prompt to that file first, and the file is deleted when the
 // agent exits.
 func (m *Manager) Start(ctx context.Context, ws store.Workspace, agentName string, argv []string, prompt string) (store.Workspace, error) {
+	return m.startRun(ctx, ws, agentName, argv, prompt, false)
+}
+
+// StartChat runs argv, an agent that speaks ACP, as the workspace's agent.
+// prompt, if not empty, is its first message. The agent reopens the
+// workspace's last conversation when it can, and the chat is kept at
+// ChatLogPath.
+func (m *Manager) StartChat(ctx context.Context, ws store.Workspace, agentName string, argv []string, prompt string) (store.Workspace, error) {
+	return m.startRun(ctx, ws, agentName, argv, prompt, true)
+}
+
+func (m *Manager) startRun(ctx context.Context, ws store.Workspace, agentName string, argv []string, prompt string, isChat bool) (store.Workspace, error) {
 	m.runMu.Lock()
 	defer m.runMu.Unlock()
 
@@ -58,7 +72,28 @@ func (m *Manager) Start(ctx context.Context, ws store.Workspace, agentName strin
 	if err != nil {
 		return ws, err
 	}
-	return m.start(ctx, ws, agentName, argv, prompt)
+	ws, err = m.start(ctx, ws, agentName, argv, prompt, isChat)
+	if err == nil {
+		data := map[string]string{"agent": agentName}
+		if first := firstLine(prompt); first != "" {
+			data["prompt"] = first
+		}
+		m.Events.Emit(ctx, events.Event{Workspace: ws.ID, Kind: events.AgentStarted, Summary: "Started " + agentName, Data: data})
+	}
+	return ws, err
+}
+
+// firstLine returns the first non-blank line of s, cut to 200 bytes.
+func firstLine(s string) string {
+	for line := range strings.Lines(s) {
+		if line = strings.TrimSpace(line); line != "" {
+			if len(line) > 200 {
+				line = strings.ToValidUTF8(line[:200], "") + "…"
+			}
+			return line
+		}
+	}
+	return ""
 }
 
 // ErrNotInterrupted means the workspace's last run was not cut off by tess
@@ -78,12 +113,17 @@ func (m *Manager) Resume(ctx context.Context, id int64, argv []string) (store.Wo
 	if ws.State != string(Exited) || ws.Ended != EndInterrupted {
 		return ws, fmt.Errorf("%w: %w", ErrConflict, ErrNotInterrupted)
 	}
-	return m.start(ctx, ws, ws.Agent, argv, "")
+	ws, err = m.start(ctx, ws, ws.Agent, argv, "", false)
+	if err == nil {
+		m.Events.Emit(ctx, events.Event{Workspace: ws.ID, Kind: events.AgentResumed, Summary: "Resumed " + ws.Agent,
+			Data: map[string]string{"agent": ws.Agent}})
+	}
+	return ws, err
 }
 
-// start runs argv in ws. ws must be fresh from the store, and the caller
-// must hold runMu.
-func (m *Manager) start(ctx context.Context, ws store.Workspace, agentName string, argv []string, prompt string) (store.Workspace, error) {
+// start runs argv in ws, under a terminal or, if isChat, as an ACP chat. ws
+// must be fresh from the store, and the caller must hold runMu.
+func (m *Manager) start(ctx context.Context, ws store.Workspace, agentName string, argv []string, prompt string, isChat bool) (store.Workspace, error) {
 	if err := checkMove(State(ws.State), Running); err != nil {
 		return ws, fmt.Errorf("%w: %w", ErrConflict, err)
 	}
@@ -110,35 +150,66 @@ func (m *Manager) start(ctx context.Context, ws store.Workspace, agentName strin
 	header := fmt.Sprintf("\r\n--- tess: starting %s at %s ---\r\n", agentName, time.Now().UTC().Format(time.RFC3339))
 	_, _ = transcript.Write([]byte(header))
 
-	proc, err := ptyx.Start(argv, ws.Path, agentEnv(os.Environ(), ws), transcript)
-	if err != nil {
+	r := &run{recorded: make(chan struct{}), end: EndExited}
+	if isChat {
+		id, agent := ws.ID, agentName
+		s, err := chat.Start(chat.Options{
+			Argv: argv, Dir: ws.Path, Env: agentEnv(os.Environ(), ws), Stderr: transcript,
+			Log: m.ChatLogPath(ws.ID), Prompt: prompt,
+			Notify: func(n chat.Note) { m.chatNote(id, agent, n) },
+		})
+		if err != nil {
+			_ = transcript.Close()
+			return ws, err
+		}
+		r.proc, r.chat = s, s
+	} else {
+		proc, err := ptyx.Start(argv, ws.Path, agentEnv(os.Environ(), ws), transcript)
+		if err != nil {
+			_ = transcript.Close()
+			return ws, err
+		}
+		r.proc, r.tty = proc, proc
+	}
+	fail := func(err error) (store.Workspace, error) {
+		r.proc.Stop(ctx, 0)
 		_ = transcript.Close()
 		return ws, err
 	}
 	if err := m.store.SetWorkspaceRun(ctx, ws.ID, agentName, nil, ""); err != nil {
-		proc.Stop(ctx, 0)
-		_ = transcript.Close()
-		return ws, err
+		return fail(err)
+	}
+	if err := m.store.SetWorkspaceChat(ctx, ws.ID, isChat); err != nil {
+		return fail(err)
 	}
 	ws, err = m.move(ctx, ws, Running, "")
 	if err != nil {
-		proc.Stop(ctx, 0)
-		_ = transcript.Close()
-		return ws, err
+		return fail(err)
 	}
-	ws.Agent, ws.ExitCode, ws.Ended = agentName, nil, ""
+	ws.Agent, ws.ExitCode, ws.Ended, ws.Chat = agentName, nil, "", isChat
 
 	started = true
-	r := &run{proc: proc, recorded: make(chan struct{}), end: EndExited}
 	m.runs[ws.ID] = r
 	// The agent outlives this request, so watch must not use its context.
 	go m.watch(ws, r, transcript) // #nosec G118 -- see above.
 	return ws, nil
 }
 
+// agentProc is a running agent, under a terminal or as a chat.
+type agentProc interface {
+	Done() <-chan struct{}
+	ExitCode() int
+	Stop(ctx context.Context, grace time.Duration)
+	Pid() int
+	LastOutput() time.Time
+}
+
 // run is one agent process and a channel that closes once its exit is stored.
 type run struct {
-	proc     *ptyx.Process
+	proc agentProc
+	// Exactly one of tty and chat is set: the same process as proc.
+	tty      *ptyx.Process
+	chat     *chat.Session
 	recorded chan struct{}
 	// end is how the run ends, unless the agent exits first. Stop and
 	// StopAll set it. Guarded by Manager.runMu.
@@ -148,7 +219,11 @@ type run struct {
 // watch waits for the agent to exit, then records how it ended.
 func (m *Manager) watch(ws store.Workspace, r *run, transcript *cappedFile) {
 	defer close(r.recorded)
-	<-r.proc.Done()
+	if r.tty != nil {
+		m.watchIdle(ws, r.tty)
+	} else {
+		<-r.proc.Done()
+	}
 	code := r.proc.ExitCode()
 	_, _ = transcript.WriteNote(fmt.Sprintf("\r\n--- tess: exited with code %d ---\r\n", code))
 	_ = transcript.Close()
@@ -166,6 +241,55 @@ func (m *Manager) watch(ws store.Workspace, r *run, transcript *cappedFile) {
 	if _, err := m.move(ctx, ws, Exited, ""); err != nil {
 		slog.Error("record agent exit", "workspace", ws.ID, "err", err)
 	}
+	e := events.Event{Workspace: ws.ID, Kind: events.AgentExited,
+		Summary: fmt.Sprintf("%s exited with code %d", ws.Agent, code),
+		Data:    map[string]string{"agent": ws.Agent, "exitCode": strconv.Itoa(code), "ended": r.end}}
+	switch r.end {
+	case EndStopped:
+		e.Kind, e.Summary = events.AgentStopped, "You stopped "+ws.Agent
+	case EndInterrupted:
+		e.Kind, e.Summary = events.AgentStopped, "tess stopped "+ws.Agent+" as it shut down"
+	}
+	m.Events.Emit(ctx, e)
+}
+
+// watchIdle returns once proc exits. Until then it emits AgentWaiting each
+// time the agent goes quiet for m.IdleAfter, which usually means it ended a
+// turn and waits for you. That event also takes a checkpoint.
+func (m *Manager) watchIdle(ws store.Workspace, proc *ptyx.Process) {
+	every := min(m.IdleAfter/2, time.Second)
+	if every <= 0 {
+		every = time.Second
+	}
+	t := time.NewTicker(every)
+	defer t.Stop()
+	quiet := false
+	for {
+		select {
+		case <-proc.Done():
+			return
+		case <-t.C:
+			last := proc.LastOutput()
+			now := time.Since(last) >= m.IdleAfter
+			if now && !quiet {
+				m.Events.Emit(context.Background(), events.Event{Workspace: ws.ID, Kind: events.AgentWaiting,
+					Summary: ws.Agent + " went quiet and is probably waiting for you",
+					Data:    map[string]string{"agent": ws.Agent}})
+			}
+			quiet = now
+		}
+	}
+}
+
+// chatNote records that a chat agent waits for you. A chat agent says so
+// itself, so unlike a terminal agent there is no guessing from quiet output.
+func (m *Manager) chatNote(id int64, agent string, n chat.Note) {
+	e := events.Event{Workspace: id, Kind: events.AgentWaiting, Summary: agent + " " + n.Text,
+		Data: map[string]string{"agent": agent}}
+	if n.Approval {
+		e.Kind = events.AgentApproval
+	}
+	m.Events.Emit(context.Background(), e)
 }
 
 // Stop ends the workspace's agent: SIGTERM, then SIGKILL after StopGrace.
@@ -211,14 +335,29 @@ func (r *run) stop(ctx context.Context) {
 	}
 }
 
-// Process returns the running agent of workspace id, or nil.
+// Process returns the running terminal agent of workspace id, or nil.
 func (m *Manager) Process(id int64) *ptyx.Process {
 	m.runMu.Lock()
 	defer m.runMu.Unlock()
 	if r := m.runs[id]; r != nil {
-		return r.proc
+		return r.tty
 	}
 	return nil
+}
+
+// Chat returns the running chat agent of workspace id, or nil.
+func (m *Manager) Chat(id int64) *chat.Session {
+	m.runMu.Lock()
+	defer m.runMu.Unlock()
+	if r := m.runs[id]; r != nil {
+		return r.chat
+	}
+	return nil
+}
+
+// ChatLogPath returns where the chat of workspace id is kept.
+func (m *Manager) ChatLogPath(id int64) string {
+	return filepath.Join(m.home, "logs", "workspace-"+strconv.FormatInt(id, 10)+".chat.jsonl")
 }
 
 // AgentPIDs returns the process IDs of every running agent. Each agent leads
@@ -233,11 +372,22 @@ func (m *Manager) AgentPIDs() []int {
 	return pids
 }
 
-// Waiting reports whether workspace id has a running agent that has printed
-// nothing for m.IdleAfter, so it is probably waiting for input.
+// Waiting reports whether workspace id has a running agent that waits for
+// you. A chat agent says so. A terminal agent counts as waiting once it has
+// printed nothing for m.IdleAfter.
 func (m *Manager) Waiting(id int64) bool {
+	if s := m.Chat(id); s != nil {
+		return s.Waiting()
+	}
 	proc := m.Process(id)
 	return proc != nil && time.Since(proc.LastOutput()) >= m.IdleAfter
+}
+
+// Approval reports whether the chat agent of workspace id waits for you to
+// answer a permission request.
+func (m *Manager) Approval(id int64) bool {
+	s := m.Chat(id)
+	return s != nil && s.Approval()
 }
 
 // TranscriptPath returns where the transcript of workspace id is kept.

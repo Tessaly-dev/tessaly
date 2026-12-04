@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tessaly-dev/tessaly/internal/events"
 	"github.com/tessaly-dev/tessaly/internal/forge"
 	"github.com/tessaly-dev/tessaly/internal/store"
 )
@@ -78,6 +79,10 @@ type Watcher struct {
 
 	mu   sync.Mutex
 	byID map[int64]entry
+
+	// Events gets changes in check results and pull request state, for
+	// the activity log. Nil drops them.
+	Events *events.Bus
 }
 
 // New returns a Watcher that asks f every interval while checks run.
@@ -148,7 +153,11 @@ func (w *Watcher) update(ctx context.Context, all bool) {
 		if known && !all && w.now().Before(e.next) {
 			continue
 		}
+		before := e.summary
 		e = w.ask(ctx, ws, e)
+		if known {
+			w.report(ctx, ws.ID, before, e.summary)
+		}
 		w.mu.Lock()
 		w.byID[ws.ID] = e
 		w.mu.Unlock()
@@ -160,6 +169,27 @@ func (w *Watcher) update(ctx context.Context, all bool) {
 		}
 	}
 	w.mu.Unlock()
+}
+
+// checkWords describe each check state in the activity log.
+var checkWords = map[string]string{
+	"pass":    "Checks passed",
+	"fail":    "Checks failed",
+	"pending": "Checks are running",
+	"none":    "The pull request has no checks",
+}
+
+// report emits the changes between two summaries of workspace id. A failed
+// update keeps the old state, so it reports nothing.
+func (w *Watcher) report(ctx context.Context, id int64, before, after Summary) {
+	if after.State != before.State && before.State != "" && after.State != "" {
+		w.Events.Emit(ctx, events.Event{Workspace: id, Kind: events.PRChecksChanged, Summary: checkWords[after.State],
+			Data: map[string]string{"state": after.State}})
+	}
+	if after.PRState != before.PRState && before.PRState != "" && after.PRState != "" {
+		w.Events.Emit(ctx, events.Event{Workspace: id, Kind: events.PRStateChanged, Summary: "The pull request is " + after.PRState,
+			Data: map[string]string{"state": after.PRState}})
+	}
 }
 
 // ask fetches one pull request's status and works out when to ask again.

@@ -36,6 +36,10 @@ resume = ["aider", "--restore-chat-history"]
 
 [agents.shell-bot]
 command = ["/usr/local/bin/bot"]
+
+[agents.opencode]
+command = ["opencode", "acp"]
+chat = true
 `, 0o644)
 	cfg, err := Load(path)
 	if err != nil {
@@ -49,6 +53,9 @@ command = ["/usr/local/bin/bot"]
 	}
 	if bot, ok := cfg.Agents["shell-bot"]; !ok || bot.Resume != nil {
 		t.Errorf("shell-bot = %+v, %v; want it with no resume", bot, ok)
+	}
+	if !cfg.Agents["opencode"].Chat || cfg.Agents["aider"].Chat {
+		t.Errorf("chat flags = %v, %v; want opencode only", cfg.Agents["opencode"].Chat, cfg.Agents["aider"].Chat)
 	}
 }
 
@@ -70,6 +77,8 @@ func TestLoadRejects(t *testing.T) {
 		{"string command", "[agents.x]\ncommand = \"rm -rf ~\"\n", 0o600, "read"},
 		{"blank resume program", "[agents.x]\ncommand = [\"x\"]\nresume = [\"\"]\n", 0o600, "resume must start"},
 		{"resume with prompt", "[agents.x]\ncommand = [\"x\"]\nresume = [\"x\", \"{prompt}\"]\n", 0o600, "does not keep the prompt"},
+		{"chat with prompt", "[agents.x]\ncommand = [\"x\", \"{prompt}\"]\nchat = true\n", 0o600, "first message"},
+		{"chat with resume", "[agents.x]\ncommand = [\"x\"]\nresume = [\"x\"]\nchat = true\n", 0o600, "leave resume empty"},
 		{"resume with prompt file", "[agents.x]\ncommand = [\"x\"]\nresume = [\"x\", \"{prompt_file}\"]\n", 0o600, "does not keep the prompt"},
 	}
 	for _, tt := range tests {

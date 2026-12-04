@@ -1,22 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useState } from "react";
+import { Activity } from "./Activity";
 import { AgentPanel } from "./AgentPanel";
 import { Changes } from "./Changes";
 import { Ship } from "./Ship";
-import { attention, reason, statusText, type WorkspaceTab } from "./attention";
+import { attention, reason, statusLabel, type WorkspaceTab } from "./attention";
 import { titleFromSlug } from "./shipApi";
 import type { Agent, Workspace, WorkspacesApi } from "./workspaces";
 
 // StatusChip shows a workspace's stage as a label with its own colour.
 export function StatusChip({ ws }: { ws: Workspace }) {
   const a = attention(ws);
-  return <span className={`chip chip-${a}`}>{statusText[a]}</span>;
+  return <span className={`chip chip-${a}`}>{statusLabel(ws)}</span>;
 }
 
 const tabs: { key: WorkspaceTab; label: string }[] = [
   { key: "agent", label: "Agent" },
   { key: "changes", label: "Changes" },
   { key: "pr", label: "Pull request" },
+  { key: "activity", label: "Activity" },
 ];
 
 type Props = {
@@ -29,18 +31,21 @@ type Props = {
   onTab: (tab: WorkspaceTab) => void;
   onHome: () => void;
   onSetUpAgents?: () => void;
+  // confirm asks for a fresh passkey check when you have a passkey.
+  confirm?: () => Promise<void>;
 };
 
 // WorkspacePage shows one workspace: talk to its agent, review its changes,
 // and open a pull request, each on its own tab.
-export function WorkspacePage({ ws, repo, agents, api, refresh, tab, onTab, onHome, onSetUpAgents }: Props) {
+export function WorkspacePage({ ws, repo, agents, api, refresh, tab, onTab, onHome, onSetUpAgents, confirm }: Props) {
   const [error, setError] = useState<string | null>(null);
   const running = ws.state === "running";
   const ready = ws.state !== "creating" && ws.state !== "failed" && ws.state !== "archived";
   const canResume =
     ws.state === "exited" &&
     ws.ended === "interrupted" &&
-    (agents.find((a) => a.name === ws.agent)?.resume?.length ?? 0) > 0;
+    // A chat agent picks up its last conversation whenever it starts.
+    ((agents.find((a) => a.name === ws.agent)?.resume?.length ?? 0) > 0 || agents.some((a) => a.name === ws.agent && a.chat));
 
   async function act(action: () => Promise<unknown>, after?: () => void) {
     setError(null);
@@ -121,6 +126,7 @@ export function WorkspacePage({ ws, repo, agents, api, refresh, tab, onTab, onHo
                   api={api}
                   onChange={refresh}
                   onSetUpAgents={onSetUpAgents}
+                  confirm={confirm}
                 />
               )}
               {tab === "changes" && (
@@ -137,6 +143,7 @@ export function WorkspacePage({ ws, repo, agents, api, refresh, tab, onTab, onHo
                 </>
               )}
               {tab === "pr" && <Ship key={ws.id} ws={ws} onChange={refresh} />}
+              {tab === "activity" && <Activity key={ws.id} workspaceId={ws.id} running={running} onChange={refresh} />}
             </div>
             <aside className="rail" aria-label="Details">
               <section className="card">

@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useRef, useState, type FormEvent, type KeyboardEvent, type MutableRefObject, type ReactNode } from "react";
+import { ChatView } from "./ChatView";
+import { chatApi as defaultChatApi, type ChatApi } from "./chatSession";
+import { Screen } from "./Screen";
 import { Terminal } from "./Terminal";
-import { pick, remember } from "./remember";
+import { pick, recall, remember } from "./remember";
 import type { Agent, Workspace, WorkspacesApi } from "./workspaces";
 
 type Props = {
@@ -9,11 +12,26 @@ type Props = {
   agents: Agent[];
   api: WorkspacesApi;
   onChange: () => Promise<void>;
-  // terminal renders the live terminal. Tests pass a stand-in.
+  // terminal renders the live terminal, and screen the same terminal as
+  // plain text. chat renders a chat agent's conversation. Tests pass
+  // stand-ins.
   terminal?: (props: TerminalProps) => ReactNode;
+  screen?: (props: TerminalProps) => ReactNode;
+  chat?: (props: ChatProps) => ReactNode;
+  chatApi?: ChatApi;
+  // confirm asks for a fresh passkey check when you have a passkey.
+  confirm?: () => Promise<void>;
   // onSetUpAgents opens Settings, where agents are added.
   onSetUpAgents?: () => void;
 };
+
+type ChatProps = { ws: Workspace; api: ChatApi; confirm?: () => Promise<void>; onChange?: () => void };
+
+// View is how a terminal agent shows: as text with a message box, or as the
+// live terminal. Chat agents always show as a chat.
+type View = "chat" | "terminal";
+
+const sharedChatApi = defaultChatApi();
 
 type Input = MutableRefObject<((text: string) => void) | null>;
 type TerminalProps = { workspaceId: number; session: string; onClose: () => void; input: Input };
@@ -21,11 +39,24 @@ type TerminalProps = { workspaceId: number; session: string; onClose: () => void
 // Quick replies cover the questions agents ask most.
 const quickReplies = ["y", "n", "continue"];
 
-// AgentPanel shows a workspace's agent. While it runs, you talk to it with
-// the message box, or by clicking the terminal and typing. Otherwise it
+// AgentPanel shows a workspace's agent. A chat agent shows as a chat. A
+// terminal agent shows as text with a message box, or as the live terminal,
+// which you pick with the Chat and Terminal switch. When no agent runs, it
 // starts a new run with a task.
-export function AgentPanel({ ws, agents, api, onChange, terminal = (p) => <Terminal {...p} />, onSetUpAgents }: Props) {
+export function AgentPanel({
+  ws,
+  agents,
+  api,
+  onChange,
+  terminal = (p) => <Terminal {...p} />,
+  screen = (p) => <Screen {...p} />,
+  chat = (p) => <ChatView {...p} />,
+  chatApi = sharedChatApi,
+  confirm,
+  onSetUpAgents,
+}: Props) {
   const input: Input = useRef(null);
+  const [view, setView] = useState<View>(recall("view") === "terminal" ? "terminal" : "chat");
   const [agent, setAgent] = useState("");
   const [task, setTask] = useState("");
   const [message, setMessage] = useState("");
@@ -67,24 +98,46 @@ export function AgentPanel({ ws, agents, api, onChange, terminal = (p) => <Termi
     }
   }
 
+  function choose(v: View) {
+    setView(v);
+    remember("view", v);
+  }
+
+  const termProps = {
+    workspaceId: ws.id,
+    // The session key changes when the agent starts or stops, so the view
+    // reconnects and shows the new run or the transcript.
+    session: `${ws.state}-${ws.agent ?? ""}`,
+    onClose: () => void onChange(),
+    input,
+  };
+
   return (
     <section aria-label="Agent" className="agent">
-      {(running || ws.agent) && (
-        <div className="term-box">
-          {
-            // The session key changes when the agent starts or stops, so the
-            // terminal reconnects and shows the new run or the transcript.
-            terminal({
-              workspaceId: ws.id,
-              session: `${ws.state}-${ws.agent ?? ""}`,
-              onClose: () => void onChange(),
-              input,
-            })
-          }
-        </div>
+      {ws.chat && ws.agent && chat({ ws, api: chatApi, confirm, onChange: () => void onChange() })}
+
+      {!ws.chat && (running || ws.agent) && (
+        <>
+          <div className="view-switch" role="group" aria-label="View">
+            {(["chat", "terminal"] as const).map((v) => (
+              <button key={v} type="button" aria-pressed={view === v} onClick={() => choose(v)}>
+                {v === "chat" ? "Chat" : "Terminal"}
+              </button>
+            ))}
+          </div>
+          {view === "chat" && (
+            <p className="hint screen-note">
+              {ws.agent ?? "This agent"} has no chat connection, so this shows its screen as text. Switch to Terminal
+              for colours, keys and full control.
+            </p>
+          )}
+          <div className={view === "terminal" ? "term-box" : "screen-box"}>
+            {view === "terminal" ? terminal(termProps) : screen(termProps)}
+          </div>
+        </>
       )}
 
-      {running ? (
+      {running && !ws.chat ? (
         <>
           {ws.waiting && (
             <p className="waiting" role="status">
@@ -122,11 +175,13 @@ export function AgentPanel({ ws, agents, api, onChange, terminal = (p) => <Termi
               </button>
             </div>
             <p className="hint">
-              Enter sends, Shift+Enter adds a line. Keys like Ctrl+C work when you click the terminal.
+              {view === "terminal"
+                ? "Enter sends, Shift+Enter adds a line. Keys like Ctrl+C work when you click the terminal."
+                : "Enter sends, Shift+Enter adds a line. Your message goes to the agent as typed keys."}
             </p>
           </form>
         </>
-      ) : (
+      ) : running ? null : (
         <>
           {ws.exitCode !== undefined && <p className="hint">Last run exited with code {ws.exitCode}.</p>}
           {agents.length === 0 ? (

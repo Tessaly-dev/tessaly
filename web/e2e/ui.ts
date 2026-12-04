@@ -22,9 +22,10 @@ export async function addRepo(page: Page, path: string) {
 }
 
 // newWorkspace creates a workspace named name. With a task it starts the
-// agent too. It waits for the workspace page to open.
-export async function newWorkspace(page: Page, name: string, task?: string) {
+// agent too, with agent if given. It waits for the workspace page to open.
+export async function newWorkspace(page: Page, name: string, task?: string, agent?: string) {
   await page.getByRole("complementary").getByRole("button", { name: "New workspace" }).click();
+  if (agent) await page.getByRole("radio", { name: agent }).check();
   if (task) await page.getByLabel("What should the agent do?").fill(task);
   await page.getByText("More options").click();
   await page.getByLabel("Workspace name").fill(name);

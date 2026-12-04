@@ -17,11 +17,13 @@ type Agent struct {
 	Name    string
 	Command []string
 	Resume  []string
+	// Chat is true for an agent that speaks ACP.
+	Chat bool
 }
 
 // Agents returns the agents added in the UI, by name.
 func (s *Store) Agents(ctx context.Context) ([]Agent, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT name, command, resume FROM agents ORDER BY name")
+	rows, err := s.db.QueryContext(ctx, "SELECT name, command, resume, chat FROM agents ORDER BY name")
 	if err != nil {
 		return nil, fmt.Errorf("list agents: %w", err)
 	}
@@ -39,7 +41,7 @@ func (s *Store) Agents(ctx context.Context) ([]Agent, error) {
 
 // AgentByName returns one agent added in the UI, or ErrNotFound.
 func (s *Store) AgentByName(ctx context.Context, name string) (Agent, error) {
-	a, err := scanAgent(s.db.QueryRowContext(ctx, "SELECT name, command, resume FROM agents WHERE name = ?", name))
+	a, err := scanAgent(s.db.QueryRowContext(ctx, "SELECT name, command, resume, chat FROM agents WHERE name = ?", name))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Agent{}, ErrNotFound
 	}
@@ -54,8 +56,8 @@ func (s *Store) AddAgent(ctx context.Context, a Agent) error {
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
 	_, err = s.db.ExecContext(ctx,
-		"INSERT INTO agents (name, command, resume, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
-		a.Name, cmd, resume, now, now)
+		"INSERT INTO agents (name, command, resume, chat, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+		a.Name, cmd, resume, a.Chat, now, now)
 	if isUniqueViolation(err) {
 		return ErrExists
 	}
@@ -72,8 +74,8 @@ func (s *Store) UpdateAgent(ctx context.Context, a Agent) error {
 	if err != nil {
 		return err
 	}
-	res, err := s.db.ExecContext(ctx, "UPDATE agents SET command = ?, resume = ?, updated_at = ? WHERE name = ?",
-		cmd, resume, time.Now().UTC().Format(time.RFC3339), a.Name)
+	res, err := s.db.ExecContext(ctx, "UPDATE agents SET command = ?, resume = ?, chat = ?, updated_at = ? WHERE name = ?",
+		cmd, resume, a.Chat, time.Now().UTC().Format(time.RFC3339), a.Name)
 	if err != nil {
 		return fmt.Errorf("update agent: %w", err)
 	}
@@ -108,7 +110,7 @@ func agentJSON(a Agent) (string, string, error) {
 func scanAgent(row scanner) (Agent, error) {
 	var a Agent
 	var cmd, resume string
-	if err := row.Scan(&a.Name, &cmd, &resume); err != nil {
+	if err := row.Scan(&a.Name, &cmd, &resume, &a.Chat); err != nil {
 		return Agent{}, err
 	}
 	if err := json.Unmarshal([]byte(cmd), &a.Command); err != nil {

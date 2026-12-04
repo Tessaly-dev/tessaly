@@ -433,12 +433,13 @@ func TestWaiting(t *testing.T) {
 	m, repo := setup(t)
 	m.IdleAfter = 200 * time.Millisecond
 	quiet := startAgent(t, m, repo, "quiet", "sleep", "60")
-	busy := startAgent(t, m, repo, "busy", "sh", "-c", "while :; do echo working; sleep 0.05; done")
 	defer m.StopAll(context.Background())
-
+	// Check before starting the second agent, which can take longer than
+	// IdleAfter on a slow machine.
 	if m.Waiting(quiet.ID) {
 		t.Error("a just-started agent counts as waiting")
 	}
+	busy := startAgent(t, m, repo, "busy", "sh", "-c", "while :; do echo working; sleep 0.05; done")
 	time.Sleep(400 * time.Millisecond) // Lets IdleAfter pass for the real process.
 	if !m.Waiting(quiet.ID) {
 		t.Error("a quiet agent does not count as waiting")

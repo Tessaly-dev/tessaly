@@ -11,7 +11,7 @@ import (
 
 func TestPresetsAreValidAgents(t *testing.T) {
 	for _, p := range Presets {
-		if err := config.CheckAgent(p.Name, config.Agent{Command: p.Command, Resume: p.Resume}); err != nil {
+		if err := config.CheckAgent(p.Name, config.Agent{Command: p.Command, Resume: p.Resume, Chat: p.Chat}); err != nil {
 			t.Errorf("preset %s: %v", p.Name, err)
 		}
 		if p.Label == "" || p.Path != "" {
@@ -22,8 +22,8 @@ func TestPresetsAreValidAgents(t *testing.T) {
 
 func TestDetect(t *testing.T) {
 	found := Detect(func(name string) (string, error) {
-		if name == "claude" {
-			return "/usr/local/bin/claude", nil
+		if name == "claude-agent-acp" {
+			return "/usr/local/bin/claude-agent-acp", nil
 		}
 		return "", errors.New("not found")
 	})
@@ -33,7 +33,7 @@ func TestDetect(t *testing.T) {
 	for _, p := range found {
 		want := ""
 		if p.Name == "claude" {
-			want = "/usr/local/bin/claude"
+			want = "/usr/local/bin/claude-agent-acp"
 		}
 		if p.Path != want {
 			t.Errorf("%s path = %q, want %q", p.Name, p.Path, want)
