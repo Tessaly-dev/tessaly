@@ -35,7 +35,17 @@ Agents run in a plain terminal, so Tessaly sees their tool calls only when the a
 
 `agent.turn` also takes a checkpoint, so turns no longer depend on the 5 second quiet guess for Claude Code.
 
-Other agents keep working as before. Cost per turn comes later.
+### Token usage per turn
+
+At a `Stop` hook, `tess hook` reads the transcript Claude Code names in `transcript_path` (it runs as the agent's own user, so the daemon never opens a file the agent names). `hooks.TurnUsage` adds up every model reply since your last prompt, counting each reply once, since Claude Code repeats a reply's usage over several lines. It reads at most the last 64 MiB. `tess hook` sends the counts with the message, and the receiver checks them (no negative counts, a plain model name) before it adds them to `agent.turn`:
+
+| Data key | Meaning |
+|---|---|
+| `model` | The model of the last reply |
+| `input_tokens`, `output_tokens` | Fresh input and output tokens |
+| `cache_read_tokens`, `cache_write_tokens` | Prompt cache reads and writes |
+
+The summary shows the total, such as `claude finished its turn, 12.5k tokens`. Other agents keep working as before. A dollar estimate comes later.
 
 ### Adding events
 
