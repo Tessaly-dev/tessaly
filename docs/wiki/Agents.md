@@ -131,6 +131,7 @@ All routes need a signed-in session.
 - Updates map to items (`internal/chat/item.go`): `user`, `agent` (Markdown text), `thought`, `tool` (kind, title, status, paths, diffs, output), `plan`, `ask` (a permission request with the agent's options) and `notice` (from Tessaly). Text is cleaned of control characters and escape sequences, and capped: 256 KiB per message, the last 64 KiB of tool output, 256 KiB per side of a diff, 1 MiB per JSON-RPC line (longer lines are dropped). Paths inside the worktree show relative to it, and a tool that names a path outside it has `outside: true`.
 - Items are saved as JSON lines in `~/.tessaly/logs/workspace-<id>.chat.jsonl`, mode 0600, at the end of each turn, at each permission request and on exit. A later line for the same item id replaces the earlier one. The log stops at 16 MiB and the next run moves it to `.chat.jsonl.1`.
 - Modes and models come from the agent's `session/new` reply (`modes`, `models`). Tessaly keeps no model list of its own.
+- Slash commands and skills come from `available_commands_update`, which an agent may send at any time. Each update replaces the list in `state.commands`. Names lose a leading `/`, must be one word of at most 64 bytes, and are cleaned like other text. At most 200 are kept. The chat view shows them in a picker when you type `/`, and sends a picked command as plain message text.
 
 To test without a real agent, `internal/chat/fakeacp` is a scripted ACP agent. Words in the message pick what it does: `ask`, `edit`, `fs`, `slow` and `crash`, or else it echoes. Go tests build it with `go build`.
 
@@ -138,7 +139,7 @@ To test without a real agent, `internal/chat/fakeacp` is a scripted ACP agent. W
 
 `/api/v1/workspaces/{id}/chat` upgrades to a WebSocket with the same rules as the terminal socket. The server sends JSON text messages and reads nothing:
 
-- `{"type": "state", "state": {running, ready, working, mode, modes, model, models}}`
+- `{"type": "state", "state": {running, ready, working, mode, modes, model, models, commands}}`
 - `{"type": "item", "item": {...}}`: a new item, or a whole new version of one with the same `id`
 - `{"type": "append", "id": "...", "text": "..."}`: more text for a streaming message or thought
 

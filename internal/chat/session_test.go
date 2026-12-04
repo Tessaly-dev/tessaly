@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -140,6 +141,36 @@ func TestEchoTurn(t *testing.T) {
 	w.mu.Unlock()
 	if !st.Ready || st.Working || st.Mode != "ask" || len(st.Modes) != 2 || st.Model != "small" || len(st.Models) != 2 {
 		t.Fatalf("state = %+v", st)
+	}
+}
+
+func TestCommandsFromAgent(t *testing.T) {
+	_, w := start(t, "hello", "")
+	var st State
+	eventually(t, "the commands", func() bool {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		st = w.state
+		return len(st.Commands) > 0
+	})
+	want := []Command{
+		{Name: "review", Description: "Review the changes on this branch"},
+		{Name: "test", Description: "Run the tests", Hint: "test name or path"},
+	}
+	if !reflect.DeepEqual(st.Commands, want) {
+		t.Fatalf("commands = %+v, want %+v (a name with a space is dropped)", st.Commands, want)
+	}
+}
+
+func TestCommandsAreCleaned(t *testing.T) {
+	var u sessionUpdate
+	raw := `{"availableCommands":[{"name":"/plan\u001b[31m","description":"x"},{"name":"plan"},{"name":""},{"name":"` + strings.Repeat("a", 65) + `"}]}`
+	if err := json.Unmarshal([]byte(raw), &u); err != nil {
+		t.Fatal(err)
+	}
+	got := commands(u)
+	if len(got) != 1 || got[0].Name != "plan" {
+		t.Fatalf("commands = %+v, want one plan with the slash, escape and duplicate gone", got)
 	}
 }
 

@@ -26,6 +26,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode"
 )
 
 // MaxMessage caps a message you send.
@@ -91,7 +92,20 @@ type State struct {
 	Modes   []Choice `json:"modes,omitempty"`
 	Model   string   `json:"model,omitempty"`
 	Models  []Choice `json:"models,omitempty"`
+	// Commands are the slash commands and skills the agent offers.
+	Commands []Command `json:"commands,omitempty"`
 }
+
+// Command is a slash command the agent offers, such as /review. Hint
+// describes the text that may follow it.
+type Command struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Hint        string `json:"hint,omitempty"`
+}
+
+// maxCommands caps the commands kept from one update.
+const maxCommands = 200
 
 // Choice is a mode or model the agent offers.
 type Choice struct {
@@ -372,6 +386,30 @@ func choice(id, name, desc string) Choice {
 	return c
 }
 
+// commands keeps the agent's commands whose names are a single word,
+// without the leading slash, cleaned and capped.
+func commands(u sessionUpdate) []Command {
+	var list []Command
+	seen := map[string]bool{}
+	for _, c := range u.Commands {
+		if len(list) == maxCommands {
+			break
+		}
+		name := strings.TrimPrefix(clean(c.Name), "/")
+		if name == "" || len(name) > 64 || strings.ContainsFunc(name, unicode.IsSpace) || seen[name] {
+			continue
+		}
+		seen[name] = true
+		cmd := Command{Name: name}
+		cmd.Description, _ = capFront(clean(c.Description), 500)
+		if c.Input != nil {
+			cmd.Hint, _ = capFront(clean(c.Input.Hint), 200)
+		}
+		list = append(list, cmd)
+	}
+	return list
+}
+
 // fail adds a notice and stops the agent.
 func (s *Session) fail(text string) {
 	s.note(text)
@@ -429,6 +467,11 @@ func (s *Session) apply(raw json.RawMessage) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if u.SessionUpdate == "available_commands_update" {
+		s.state.Commands = commands(u)
+		s.broadcastState()
+		return
+	}
 	if s.loading {
 		return // A reopened session replays history Tessaly already has.
 	}
