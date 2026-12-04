@@ -143,3 +143,13 @@ To test without a real agent, `internal/chat/fakeacp` is a scripted ACP agent. W
 - `{"type": "append", "id": "...", "text": "..."}`: more text for a streaming message or thought
 
 It sends the state and every item first, then updates. When no chat agent runs, it sends the saved chat and closes. It closes when the agent exits or the browser falls 512 messages behind. Reconnect for a fresh snapshot.
+
+### Chat view in the UI
+
+`AgentPanel.tsx` shows `ChatView.tsx` for a workspace with `chat: true`. Other agents get a View switch: Chat (the default) shows `Screen.tsx`, and Terminal shows the xterm.js terminal. The choice is kept in local storage as `view`.
+
+- `chatSession.ts` holds the socket client (`connectChat`, `apply`), the HTTP calls (`chatApi`) and `lineDiff`, a line diff for tool diffs that skips the comparison above 250,000 line pairs.
+- `markdown.tsx` renders agent replies. It supports headings, bold, italic, inline code, code blocks, lists and links, and builds only React elements, so HTML stays text. `safeUrl` allows `http` and `https` only. Images show as links and never load. Keep new syntax inside this file and add a test to `markdown.test.tsx`.
+- "Always allow" calls `confirm` first, which asks for a fresh passkey check when you have a passkey, then posts to `chat/answer-always`.
+- `Screen.tsx` feeds the terminal socket into a terminal that is never opened, and shows its lines as plain text. Messages from the box go in as bracketed paste when the agent asked for it.
+- `e2e/chat.spec.ts` builds `fakeacp` with `go build` and runs it as a chat agent. Tests that need the real terminal click Terminal in the View switch first.

@@ -20,9 +20,10 @@ test("the command bar and keyboard shortcuts move around the app", async ({ page
   await page.goto(`${daemon.url}/#token=${daemon.token}`);
   await addRepo(page, daemon.repo);
   await newWorkspace(page, "fix-login", "Say hi");
-  await expect(page.locator(".xterm-rows")).toContainText("task: Say hi");
+  await expect(page.getByLabel("Agent screen as text")).toContainText("task: Say hi");
 
   // Ctrl+K in the terminal belongs to the agent.
+  await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Terminal" }).click();
   await page.getByLabel("Agent terminal").click();
   await page.keyboard.press("Control+k");
   await expect(page.getByRole("dialog")).toHaveCount(0);

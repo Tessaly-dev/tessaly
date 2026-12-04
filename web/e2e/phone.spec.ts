@@ -31,12 +31,12 @@ test("on a phone, the menu sits at the bottom and you can reply to an agent", as
   await page.getByRole("complementary").getByRole("button", { name: "New workspace" }).click();
   await page.getByLabel("What should the agent do?").fill("Say hi");
   await page.getByRole("button", { name: "Create and start agent" }).click();
-  await expect(page.locator(".xterm-rows")).toContainText("task: Say hi");
+  await expect(page.getByLabel("Agent screen as text")).toContainText("task: Say hi");
 
   const message = page.getByLabel("Message to echo");
   await message.fill("hello from a phone");
   await page.getByRole("button", { name: "Send" }).tap();
-  await expect(page.locator(".xterm-rows")).toContainText("hello from a phone");
+  await expect(page.getByLabel("Agent screen as text")).toContainText("hello from a phone");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
   expect(errors).toEqual([]);

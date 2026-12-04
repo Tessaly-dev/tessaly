@@ -19,6 +19,7 @@ test.afterAll(async () => {
 // quiet ends a turn, which takes a checkpoint.
 async function nudge(page: Page, text: string) {
   await page.getByRole("tab", { name: "Agent" }).click();
+  await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Terminal" }).click();
   await page.locator(".xterm").click();
   await page.keyboard.type(text);
   await page.keyboard.press("Enter");

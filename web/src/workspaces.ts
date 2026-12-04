@@ -15,8 +15,13 @@ export type Workspace = {
   exitCode?: number;
   // How the last run ended: "exited", "stopped" or "interrupted".
   ended?: string;
-  // True when the agent runs but has been quiet, so it probably waits for input.
+  // True when the agent waits for you. A chat agent says so. A terminal
+  // agent counts as waiting once it has been quiet for a few seconds.
   waiting?: boolean;
+  // True when a chat agent waits for you to answer a permission request.
+  approval?: boolean;
+  // True when the last run spoke ACP, so it shows as a chat.
+  chat?: boolean;
   // The pull request opened from the branch, if any.
   prUrl?: string;
   // The CI status of that pull request, once Tessaly has asked.

@@ -8,7 +8,7 @@ import { Home, needsYou, type HomeMode } from "./Home";
 import { NewWorkspace } from "./NewWorkspace";
 import { Settings, type Section } from "./Settings";
 import { WorkspacePage } from "./WorkspacePage";
-import { attention, statusText, type WorkspaceTab } from "./attention";
+import { attention, statusLabel, type WorkspaceTab } from "./attention";
 import { CommandBar, Shortcuts, type Command } from "./CommandBar";
 import { titleFromSlug } from "./shipApi";
 import { recall, remember } from "./remember";
@@ -17,7 +17,7 @@ import { workspacesApi, type WorkspacesApi } from "./workspaces";
 import { SignIn } from "./SignIn";
 import { ResetNotice } from "./Passkeys";
 import { signedOutEvent } from "./http";
-import { passkeyApi, type LoginOptions, type PasskeyApi } from "./passkey";
+import { confirmFresh, passkeyApi, type LoginOptions, type PasskeyApi } from "./passkey";
 import { UpdateNotice } from "./Updates";
 import { updatesApi, type UpdateStatus, type UpdatesApi } from "./updatesApi";
 import { agentsApi, type AgentsApi } from "./agentsApi";
@@ -276,7 +276,7 @@ function SignedIn({ repos, workspaces, passkeys, updates, agents, connected, sta
       id: `ws-${w.id}`,
       group: "Workspaces",
       label: titleFromSlug(w.slug),
-      hint: `${repoName(w.repoId)} · ${statusText[attention(w)]}`,
+      hint: `${repoName(w.repoId)} · ${statusLabel(w)}`,
       run: () => open(w.id, "agent"),
     })),
     { id: "keys", group: "Help", label: "Keyboard shortcuts", keys: ["?"], run: () => setOverlay("keys") },
@@ -385,6 +385,7 @@ function SignedIn({ repos, workspaces, passkeys, updates, agents, connected, sta
               onTab={setWsTab}
               onHome={() => setPage("home")}
               onSetUpAgents={() => settings("agents")}
+              confirm={() => confirmFresh(passkeys)}
             />
           ) : (
             <p className="hint">

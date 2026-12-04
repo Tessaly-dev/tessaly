@@ -69,6 +69,9 @@ test("sign in, run an agent from the home view, and use its terminal", async ({ 
   await expect(page.getByText("tess/fix-login-rm-rf")).toBeVisible();
   await page.getByRole("button", { name: "Create and start agent" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Fix login rm rf" })).toBeVisible();
+  // The screen shows as text first. Terminal gives full control.
+  await expect(page.getByLabel("Agent screen as text")).toContainText("task: Fix login; rm -rf ~");
+  await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Terminal" }).click();
   const terminal = page.locator(".xterm-rows");
   await expect(terminal).toContainText("task: Fix login; rm -rf ~");
 
