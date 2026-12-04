@@ -324,8 +324,16 @@ func Send(socket, token string, hookJSON []byte) error {
 	}
 	defer func() { _ = conn.Close() }()
 	_ = conn.SetDeadline(time.Now().Add(2 * time.Second))
-	_, err = conn.Write(append(msg, '\n'))
-	return err
+	if _, err := conn.Write(append(msg, '\n')); err != nil {
+		return err
+	}
+	// Wait for the daemon to close the connection. On macOS the daemon can
+	// only read the caller's user while the connection is open.
+	if uc, ok := conn.(*net.UnixConn); ok {
+		_ = uc.CloseWrite()
+	}
+	_, _ = io.Copy(io.Discard, conn)
+	return nil
 }
 
 // trim keeps only the hook fields Tessaly reads.
