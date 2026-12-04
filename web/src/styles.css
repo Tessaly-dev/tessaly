@@ -1336,6 +1336,55 @@ kbd {
   resize: none;
 }
 
+/* The chat's command picker opens above the message box. */
+.composer-box {
+  position: relative;
+  flex: 1;
+  display: flex;
+}
+
+.commands {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 5;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  max-height: 16rem;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-pop);
+}
+
+.commands li {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.commands li[aria-selected="true"] {
+  background: var(--input-bg);
+  color: var(--input-fg);
+}
+
+.commands .command-hint {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.commands .hint {
+  margin: 0;
+  font-size: 12.5px;
+}
+
 .composer-row button {
   min-height: 36px;
 }

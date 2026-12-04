@@ -133,6 +133,13 @@ type sessionUpdate struct {
 		Status  string `json:"status"`
 	} `json:"entries,omitempty"`
 	CurrentModeID string `json:"currentModeId,omitempty"`
+	Commands      []struct {
+		Name        string `json:"name"`
+		Description string `json:"description"`
+		Input       *struct {
+			Hint string `json:"hint"`
+		} `json:"input"`
+	} `json:"availableCommands,omitempty"`
 }
 
 // clean makes agent text safe to keep: valid UTF-8, no control characters

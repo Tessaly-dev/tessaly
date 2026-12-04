@@ -68,6 +68,16 @@ test("chat with an ACP agent: replies, permission, diffs, model, stop and histor
   await model.selectOption("large");
   await expect(model).toHaveValue("large");
 
+  // Typing a slash offers the agent's commands. Tab picks one.
+  const box = page.getByLabel("Message to helper");
+  await box.fill("/te");
+  const commands = page.getByRole("listbox", { name: "Commands" });
+  await expect(commands.getByRole("option")).toHaveText(["/test test name or pathRun the tests"]);
+  await box.press("Tab");
+  await expect(box).toHaveValue("/test ");
+  await expect(commands).toHaveCount(0);
+  await box.fill("");
+
   // Stop turn ends a long turn.
   await say(page, "go slow");
   await page.getByRole("button", { name: "Stop turn" }).click();

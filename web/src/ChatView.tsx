@@ -5,9 +5,11 @@ import {
   connectChat,
   emptyChat,
   lineDiff,
+  matchCommands,
   openChatSocket,
   type Chat,
   type ChatApi,
+  type Command,
   type Diff,
   type Item,
   type Option,
@@ -56,6 +58,10 @@ export function ChatView({ ws, api, confirm, onChange, open = openChatSocket }: 
   const [message, setMessage] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The command picker: which match is highlighted, and whether Escape
+  // closed it for what you typed.
+  const [active, setActive] = useState(0);
+  const [closedFor, setClosedFor] = useState<string | null>(null);
   const running = ws.state === "running";
   const runningRef = useRef(running);
   runningRef.current = running;
@@ -118,8 +124,37 @@ export function ChatView({ ws, api, confirm, onChange, open = openChatSocket }: 
     });
   }
 
-  // Enter sends, Shift+Enter starts a new line, as in chat apps.
+  function change(text: string) {
+    setMessage(text);
+    setActive(0);
+  }
+
+  function pick(c: Command) {
+    change(`/${c.name} `);
+  }
+
+  // Enter sends, Shift+Enter starts a new line, as in chat apps. While the
+  // command picker is open, arrows move through it, Enter or Tab picks, and
+  // Escape closes it.
   function onKey(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (picking && !e.nativeEvent.isComposing) {
+      const n = matches.length;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        setActive((a) => (a + (e.key === "ArrowDown" ? 1 : n - 1)) % n);
+        return;
+      }
+      if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
+        e.preventDefault();
+        pick(matches[Math.min(active, n - 1)]);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setClosedFor(message);
+        return;
+      }
+    }
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       void send();
@@ -129,6 +164,9 @@ export function ChatView({ ws, api, confirm, onChange, open = openChatSocket }: 
   const { state } = chat;
   const live = running && state.running;
   const asking = chat.items.some((it) => it.kind === "ask" && !it.ask?.chosen);
+  const matches = matchCommands(state.commands, message);
+  const picking = matches.length > 0 && closedFor !== message;
+  const activeId = picking ? `chat-command-${ws.id}-${Math.min(active, matches.length - 1)}` : undefined;
 
   return (
     <section className="chat" aria-label={`Chat with ${agent}`}>
@@ -165,16 +203,43 @@ export function ChatView({ ws, api, confirm, onChange, open = openChatSocket }: 
           }}
         >
           <div className="composer-row">
-            <label>
-              <span className="sr-only">Message to {agent}</span>
-              <textarea
-                value={message}
-                onChange={(e) => setMessage(e.target.value)}
-                onKeyDown={onKey}
-                rows={2}
-                placeholder={state.working ? `Wait for ${agent} to finish, or stop the turn` : `Reply to ${agent}`}
-              />
-            </label>
+            <div className="composer-box">
+              {picking && (
+                <ul className="commands" role="listbox" id={`chat-commands-${ws.id}`} aria-label="Commands">
+                  {matches.map((c, i) => (
+                    <li
+                      key={c.name}
+                      id={`chat-command-${ws.id}-${i}`}
+                      role="option"
+                      aria-selected={`chat-command-${ws.id}-${i}` === activeId}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        pick(c);
+                      }}
+                    >
+                      <code>/{c.name}</code>
+                      {c.hint && <span className="command-hint"> {c.hint}</span>}
+                      {c.description && <span className="hint">{c.description}</span>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <label>
+                <span className="sr-only">Message to {agent}</span>
+                <textarea
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded={picking}
+                  aria-controls={picking ? `chat-commands-${ws.id}` : undefined}
+                  aria-activedescendant={activeId}
+                  value={message}
+                  onChange={(e) => change(e.target.value)}
+                  onKeyDown={onKey}
+                  rows={2}
+                  placeholder={state.working ? `Wait for ${agent} to finish, or stop the turn` : `Reply to ${agent}`}
+                />
+              </label>
+            </div>
             {state.working ? (
               <button type="button" onClick={() => void act(() => api.cancel(ws.id))} disabled={busy}>
                 Stop turn
@@ -204,7 +269,10 @@ export function ChatView({ ws, api, confirm, onChange, open = openChatSocket }: 
                 onPick={(id) => void act(() => api.mode(ws.id, id))}
               />
             )}
-            <span className="hint">Enter sends, Shift+Enter adds a line.</span>
+            <span className="hint">
+              Enter sends, Shift+Enter adds a line.
+              {state.commands?.length ? " Type / for commands." : ""}
+            </span>
           </div>
         </form>
       )}

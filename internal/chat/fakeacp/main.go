@@ -120,6 +120,10 @@ func handle(m msg) {
 			"models": map[string]any{"currentModelId": "small", "availableModels": []map[string]string{
 				{"modelId": "small", "name": "Small model"}, {"modelId": "large", "name": "Large model"}}},
 		})
+		update(map[string]any{"sessionUpdate": "available_commands_update", "availableCommands": []map[string]any{
+			{"name": "review", "description": "Review the changes on this branch"},
+			{"name": "test", "description": "Run the tests", "input": map[string]string{"hint": "test name or path"}},
+			{"name": "bad name", "description": "dropped: has a space"}}})
 	case "session/set_mode":
 		var p struct {
 			ModeID string `json:"modeId"`

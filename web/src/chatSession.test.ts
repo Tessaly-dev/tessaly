@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
-import { apply, chatApi, chatUrl, emptyChat, lineDiff, type Item } from "./chatSession";
+import { apply, chatApi, chatUrl, emptyChat, lineDiff, matchCommands, type Item } from "./chatSession";
 
 const item = (id: string, text: string): Item => ({ id, kind: "agent", time: "", text });
 
@@ -37,6 +37,25 @@ describe("lineDiff", () => {
     const big = Array.from({ length: 600 }, (_, i) => `line ${i}`).join("\n");
     const out = lineDiff(big, big);
     expect(out.length).toBe(1200);
+  });
+});
+
+describe("matchCommands", () => {
+  const cmds = [{ name: "review" }, { name: "test" }, { name: "pr-review" }, { name: "plan" }];
+
+  it("offers commands only while you type one word after a slash", () => {
+    expect(matchCommands(cmds, "/").map((c) => c.name)).toEqual(["review", "test", "pr-review", "plan"]);
+    expect(matchCommands(cmds, "/rev").map((c) => c.name)).toEqual(["review", "pr-review"]);
+    expect(matchCommands(cmds, "/REV").map((c) => c.name)).toEqual(["review", "pr-review"]);
+    for (const text of ["", "review", "/review ", "/review this", "a /review", "/nope"]) {
+      expect(matchCommands(cmds, text)).toEqual([]);
+    }
+    expect(matchCommands(undefined, "/")).toEqual([]);
+  });
+
+  it("shows at most eight", () => {
+    const many = Array.from({ length: 20 }, (_, i) => ({ name: `c${i}` }));
+    expect(matchCommands(many, "/").length).toBe(8);
   });
 });
 

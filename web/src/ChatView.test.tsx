@@ -61,6 +61,10 @@ const live: ChatState = {
     { id: "small", name: "Small model" },
     { id: "large", name: "Large model" },
   ],
+  commands: [
+    { name: "review", description: "Review the branch" },
+    { name: "test", description: "Run the tests", hint: "test name" },
+  ],
 };
 
 const items: Item[] = [
@@ -163,6 +167,36 @@ describe("ChatView", () => {
     await waitFor(() => expect(api.model).toHaveBeenCalledWith(4, "large"));
     fireEvent.change(screen.getByRole("combobox", { name: "Mode" }), { target: { value: "auto" } });
     await waitFor(() => expect(api.mode).toHaveBeenCalledWith(4, "auto"));
+  });
+
+  it("offers the agent's commands as you type a slash", async () => {
+    const { api } = setup();
+    const box = screen.getByLabelText("Message to gemini");
+    fireEvent.change(box, { target: { value: "/" } });
+    const list = screen.getByRole("listbox", { name: "Commands" });
+    expect(within(list).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "/reviewReview the branch",
+      "/test test nameRun the tests",
+    ]);
+    expect(box.getAttribute("aria-expanded")).toBe("true");
+
+    // Arrows move, Enter picks, and nothing is sent yet.
+    fireEvent.keyDown(box, { key: "ArrowDown" });
+    expect(within(list).getAllByRole("option")[1].getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect((box as HTMLTextAreaElement).value).toBe("/test ");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(api.send).not.toHaveBeenCalled();
+
+    // Typing narrows the list, a click picks, and Escape closes it.
+    fireEvent.change(box, { target: { value: "/rev" } });
+    fireEvent.mouseDown(screen.getByRole("option", { name: /review/ }));
+    expect((box as HTMLTextAreaElement).value).toBe("/review ");
+    fireEvent.change(box, { target: { value: "/t" } });
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(screen.queryByRole("listbox")).toBeNull();
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(api.send).toHaveBeenCalledWith(4, "/t"));
   });
 
   it("shows a saved chat with no message box once the agent stops", () => {

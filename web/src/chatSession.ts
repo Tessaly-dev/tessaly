@@ -38,7 +38,25 @@ export type ChatState = {
   modes?: Choice[];
   model?: string;
   models?: Choice[];
+  commands?: Command[];
 };
+
+// Command is a slash command or skill the agent offers, such as /review.
+export type Command = { name: string; description?: string; hint?: string };
+
+const maxShownCommands = 8;
+
+// matchCommands returns the commands to offer while you type message: only
+// while it is a slash and part of one word, names that start with what you
+// typed first, then names that contain it.
+export function matchCommands(commands: Command[] | undefined, message: string): Command[] {
+  const m = /^\/(\S*)$/.exec(message);
+  if (!m || !commands) return [];
+  const q = m[1].toLowerCase();
+  const starts = commands.filter((c) => c.name.toLowerCase().startsWith(q));
+  const has = commands.filter((c) => !c.name.toLowerCase().startsWith(q) && c.name.toLowerCase().includes(q));
+  return [...starts, ...has].slice(0, maxShownCommands);
+}
 
 export type Chat = { state: ChatState; items: Item[] };
 
