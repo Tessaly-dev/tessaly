@@ -3,10 +3,19 @@ import { apiFetch, errorFrom } from "./http";
 import type { Agent } from "./workspaces";
 
 // Preset is an agent CLI Tessaly knows. path is where tess serve found it,
-// or "" when it is not installed.
-export type Preset = { name: string; label: string; command: string[]; resume?: string[]; path: string };
+// or "" when it is not installed. chat is true for one that speaks ACP, and
+// install is the command that installs it, for you to run.
+export type Preset = {
+  name: string;
+  label: string;
+  command: string[];
+  resume?: string[];
+  chat?: boolean;
+  install?: string;
+  path: string;
+};
 
-export type AgentInput = { name: string; command: string[]; resume: string[] };
+export type AgentInput = { name: string; command: string[]; resume: string[]; chat: boolean };
 
 export type AgentsApi = {
   list(): Promise<Agent[]>;
@@ -39,7 +48,7 @@ export function agentsApi(fetcher: typeof fetch = apiFetch): AgentsApi {
       return (await (await send("POST", "/api/v1/agents", "adding the agent", a)).json()) as Agent;
     },
     async update(a) {
-      const body = { command: a.command, resume: a.resume };
+      const body = { command: a.command, resume: a.resume, chat: a.chat };
       return (await (await send("PUT", path(a.name), "saving the agent", body)).json()) as Agent;
     },
     async remove(name) {

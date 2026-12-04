@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package workspace
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/tessaly-dev/tessaly/internal/chat"
+)
+
+// buildFakeACP builds the scripted ACP agent the tests talk to.
+func buildFakeACP(t *testing.T) string {
+	t.Helper()
+	bin := filepath.Join(t.TempDir(), "fakeacp")
+	if out, err := exec.Command("go", "build", "-o", bin, "../chat/fakeacp").CombinedOutput(); err != nil {
+		t.Fatalf("build fakeacp: %v: %s", err, out)
+	}
+	return bin
+}
+
+func TestStartChat(t *testing.T) {
+	m, repo := setup(t)
+	agent := buildFakeACP(t)
+	ctx := context.Background()
+	ws, err := m.Create(ctx, repo, "chat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws, err = m.StartChat(ctx, ws, "fake", []string{agent}, "please ask first")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ws.Chat || ws.State != string(Running) {
+		t.Fatalf("workspace = %+v, want a running chat", ws)
+	}
+	if m.Process(ws.ID) != nil || m.Chat(ws.ID) == nil {
+		t.Fatal("a chat run must have a chat and no terminal")
+	}
+
+	deadline := time.Now().Add(10 * time.Second)
+	for !m.Approval(ws.ID) {
+		if time.Now().After(deadline) {
+			t.Fatal("no permission request")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !m.Waiting(ws.ID) {
+		t.Error("a permission request should count as waiting")
+	}
+
+	if err := m.Stop(ctx, ws.ID); err != nil {
+		t.Fatal(err)
+	}
+	got := waitExited(t, m, ws.ID)
+	if got.Ended != EndStopped || !got.Chat {
+		t.Errorf("after stop: %+v", got)
+	}
+	items, sid, err := chat.ReadLog(m.ChatLogPath(ws.ID))
+	if err != nil || sid == "" || len(items) == 0 {
+		t.Fatalf("chat log: %d items, session %q, %v", len(items), sid, err)
+	}
+	if info, err := os.Stat(m.ChatLogPath(ws.ID)); err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("chat log mode = %v, %v", info, err)
+	}
+
+	// A terminal run afterwards clears the chat flag.
+	if ws, err = m.Start(ctx, got, "test", []string{"true"}, ""); err != nil || ws.Chat {
+		t.Fatalf("terminal start: %+v, %v", ws, err)
+	}
+	waitExited(t, m, ws.ID)
+}

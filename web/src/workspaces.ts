@@ -38,7 +38,8 @@ export type ChecksSummary = {
 // resume, when set, is the command that picks up the agent's last session.
 // source is "config" for agents from config.toml and "ui" for agents added
 // in Settings.
-export type Agent = { name: string; command: string[]; resume?: string[]; source?: "config" | "ui" };
+// chat is true for an agent that speaks ACP, which Tessaly shows as a chat.
+export type Agent = { name: string; command: string[]; resume?: string[]; chat?: boolean; source?: "config" | "ui" };
 
 export type WorkspacesApi = {
   list(): Promise<Workspace[]>;

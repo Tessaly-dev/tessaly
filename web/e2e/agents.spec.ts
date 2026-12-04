@@ -40,7 +40,7 @@ test("set up agents in Settings and run one, with no config file or restart", as
   const settings = page.getByRole("main");
   const found = settings.getByRole("list", { name: "Agent CLIs found on this machine" });
   await expect(found).toContainText(path.join(bin, "claude"));
-  await found.getByRole("button", { name: "Add Claude Code" }).click();
+  await found.getByRole("button", { name: "Add Claude Code (terminal)" }).click();
   const agents = settings.getByRole("list", { name: "Agents" });
   await expect(agents).toContainText("claude {prompt}");
   await expect(found).toHaveCount(0);
@@ -61,7 +61,7 @@ test("set up agents in Settings and run one, with no config file or restart", as
   // Both agents run straight away, with no restart.
   await go(page, "Home");
   await page.getByRole("button", { name: "Start agent: first-task" }).click();
-  await page.getByRole("combobox", { name: "Agent" }).selectOption("claude");
+  await page.getByRole("combobox", { name: "Agent" }).selectOption("claude-terminal");
   await page.getByLabel("What should the agent do?").fill("fix the login; rm -rf ~");
   await page.getByRole("button", { name: "Start agent" }).click();
   await expect(page.locator(".xterm-rows")).toContainText("fake claude: fix the login; rm -rf ~");
