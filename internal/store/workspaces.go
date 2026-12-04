@@ -31,9 +31,12 @@ type Workspace struct {
 	Ended string `json:"ended,omitempty"`
 	// PRURL is the pull request opened from the branch, if any.
 	PRURL string `json:"prUrl,omitempty"`
+	// Chat is true when the last agent run spoke ACP, so the UI shows it
+	// as a chat.
+	Chat bool `json:"chat,omitempty"`
 }
 
-const workspaceCols = "id, repo_id, slug, branch, base, path, state, error, created_at, agent, exit_code, ended, pr_url"
+const workspaceCols = "id, repo_id, slug, branch, base, path, state, error, created_at, agent, exit_code, ended, pr_url, chat"
 
 // AddWorkspace stores w and sets its ID and CreatedAt. It returns ErrExists
 // if the repo already has a workspace with that slug, or the path is taken.
@@ -79,6 +82,15 @@ func (s *Store) SetWorkspaceRun(ctx context.Context, id int64, agent string, exi
 		return ErrNotFound
 	}
 	return nil
+}
+
+// SetWorkspaceChat stores whether the latest run of workspace id is a chat.
+func (s *Store) SetWorkspaceChat(ctx context.Context, id int64, chat bool) error {
+	res, err := s.db.ExecContext(ctx, "UPDATE workspaces SET chat = ? WHERE id = ?", chat, id)
+	if err != nil {
+		return fmt.Errorf("set workspace chat: %w", err)
+	}
+	return oneRow(res)
 }
 
 // SetWorkspacePR stores the URL of the pull request opened from workspace id.
@@ -128,7 +140,7 @@ func scanWorkspace(sc scanner) (Workspace, error) {
 	var w Workspace
 	var created string
 	var exit sql.NullInt64
-	if err := sc.Scan(&w.ID, &w.RepoID, &w.Slug, &w.Branch, &w.Base, &w.Path, &w.State, &w.Error, &created, &w.Agent, &exit, &w.Ended, &w.PRURL); err != nil {
+	if err := sc.Scan(&w.ID, &w.RepoID, &w.Slug, &w.Branch, &w.Base, &w.Path, &w.State, &w.Error, &created, &w.Agent, &exit, &w.Ended, &w.PRURL, &w.Chat); err != nil {
 		return Workspace{}, err
 	}
 	if exit.Valid {

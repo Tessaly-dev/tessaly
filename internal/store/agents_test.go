@@ -47,6 +47,16 @@ func TestAgentsCRUD(t *testing.T) {
 	if err != nil || !slices.Equal(got.Command, claude.Command) || got.Resume != nil {
 		t.Errorf("AgentByName = %+v, %v", got, err)
 	}
+	if got.Chat {
+		t.Error("a new agent should not be a chat agent")
+	}
+	claude.Chat = true
+	if err := s.UpdateAgent(ctx, claude); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.AgentByName(ctx, "claude"); err != nil || !got.Chat {
+		t.Errorf("Chat after update = %+v, %v, want true", got, err)
+	}
 	if err := s.UpdateAgent(ctx, Agent{Name: "nope", Command: []string{"x"}}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("UpdateAgent missing = %v, want ErrNotFound", err)
 	}

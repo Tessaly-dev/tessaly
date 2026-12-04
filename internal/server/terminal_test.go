@@ -48,7 +48,12 @@ const sameOrigin = "http://127.0.0.1:7777"
 // the Cookie header and the key as a subprotocol. It returns the handshake
 // status code, or 0 when there was no reply.
 func dial(ctx context.Context, srv *httptest.Server, ws store.Workspace, c *creds, origin string) (*websocket.Conn, int, error) {
-	url := "ws" + strings.TrimPrefix(srv.URL, "http") + wsPath(ws, "terminal")
+	return dialAt(ctx, srv, wsPath(ws, "terminal"), c, origin)
+}
+
+// dialAt opens the socket at path, as dial does.
+func dialAt(ctx context.Context, srv *httptest.Server, path string, c *creds, origin string) (*websocket.Conn, int, error) {
+	url := "ws" + strings.TrimPrefix(srv.URL, "http") + path
 	h := http.Header{}
 	opts := &websocket.DialOptions{HTTPHeader: h}
 	if c != nil {

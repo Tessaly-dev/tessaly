@@ -75,6 +75,7 @@ describe("AgentSettings", () => {
         name: "claude",
         command: ["claude", "{prompt}"],
         resume: ["claude", "--continue"],
+        chat: false,
       }),
     );
     const list = await screen.findByRole("list", { name: "Agents" });
@@ -93,7 +94,12 @@ describe("AgentSettings", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Add agent" }));
     await waitFor(() =>
-      expect(api.add).toHaveBeenCalledWith({ name: "aider", command: ["aider", "--message-file", "{prompt_file}"], resume: [] }),
+      expect(api.add).toHaveBeenCalledWith({
+        name: "aider",
+        command: ["aider", "--message-file", "{prompt_file}"],
+        resume: [],
+        chat: false,
+      }),
     );
   });
 
@@ -143,11 +149,45 @@ describe("AgentSettings", () => {
         name: "claude",
         command: ["claude", "{prompt}"],
         resume: ["claude", "--continue"],
+        chat: false,
       }),
     );
 
     fireEvent.click(await screen.findByRole("button", { name: "Remove claude" }));
     await waitFor(() => expect(api.remove).toHaveBeenCalledWith("claude"));
+  });
+
+  it("adds chat presets as chat agents and shows how to install missing ones", async () => {
+    const chatPreset: Preset = { name: "gemini", label: "Gemini CLI", command: ["gemini", "--acp"], chat: true, path: "/bin/gemini" };
+    const missing: Preset = {
+      name: "codex",
+      label: "Codex CLI",
+      command: ["codex-acp"],
+      chat: true,
+      install: "npm install -g codex-acp",
+      path: "",
+    };
+    const api = fakeAgents([], [chatPreset, missing]);
+    render(<AgentSettings api={api} passkeys={fakePasskeys(noPasskeys)} onChange={() => undefined} />);
+    const install = await screen.findByRole("list", { name: "Adapters to install" });
+    expect(within(install).getByText("npm install -g codex-acp")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Add Gemini CLI" }));
+    await waitFor(() =>
+      expect(api.add).toHaveBeenCalledWith({ name: "gemini", command: ["gemini", "--acp"], resume: [], chat: true }),
+    );
+  });
+
+  it("keeps the chat setting when editing, and hides resume for chat agents", async () => {
+    const api = fakeAgents([{ name: "oc", command: ["opencode", "acp"], chat: true, source: "ui" }]);
+    render(<AgentSettings api={api} passkeys={fakePasskeys(noPasskeys)} onChange={() => undefined} />);
+    expect(await screen.findByText("Chat")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Edit oc" }));
+    expect((screen.getByLabelText("Speaks ACP, so show it as a chat") as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByLabelText("Resume command, optional")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(api.update).toHaveBeenCalledWith({ name: "oc", command: ["opencode", "acp"], resume: [], chat: true }),
+    );
   });
 
   it("shows the daemon's error", async () => {

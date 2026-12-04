@@ -29,6 +29,7 @@ const (
 	AgentStarted       Kind = "agent.started"
 	AgentResumed       Kind = "agent.resumed"
 	AgentWaiting       Kind = "agent.waiting"
+	AgentApproval      Kind = "agent.approval"
 	AgentStopped       Kind = "agent.stopped"
 	AgentExited        Kind = "agent.exited"
 	CheckpointTaken    Kind = "checkpoint.taken"
@@ -42,7 +43,7 @@ const (
 // Kinds lists every kind, for the test that checks the UI labels.
 var Kinds = []Kind{
 	WorkspaceCreated, WorkspaceFailed, WorkspaceArchived,
-	AgentStarted, AgentResumed, AgentWaiting, AgentStopped, AgentExited,
+	AgentStarted, AgentResumed, AgentWaiting, AgentApproval, AgentStopped, AgentExited,
 	CheckpointTaken, CheckpointRestored,
 	PROpened, PRPushed, PRChecksChanged, PRStateChanged,
 }

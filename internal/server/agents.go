@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/tessaly-dev/tessaly/internal/agent"
+	"github.com/tessaly-dev/tessaly/internal/chat"
 	"github.com/tessaly-dev/tessaly/internal/config"
 	"github.com/tessaly-dev/tessaly/internal/ptyx"
 	"github.com/tessaly-dev/tessaly/internal/store"
@@ -26,6 +27,8 @@ type agentInfo struct {
 	Name    string   `json:"name"`
 	Command []string `json:"command"`
 	Resume  []string `json:"resume,omitempty"`
+	// Chat is true for an agent that speaks ACP.
+	Chat bool `json:"chat,omitempty"`
 	// Source is "config" for agents from config.toml, which only change
 	// there, and "ui" for agents added in the UI.
 	Source string `json:"source"`
@@ -52,7 +55,7 @@ func (h agentHandlers) find(ctx context.Context, name string) (config.Agent, boo
 	if err != nil {
 		return config.Agent{}, false, err
 	}
-	return config.Agent{Command: a.Command, Resume: a.Resume}, true, nil
+	return config.Agent{Command: a.Command, Resume: a.Resume, Chat: a.Chat}, true, nil
 }
 
 func (h agentHandlers) list(w http.ResponseWriter, r *http.Request) {
@@ -63,11 +66,11 @@ func (h agentHandlers) list(w http.ResponseWriter, r *http.Request) {
 	}
 	list := make([]agentInfo, 0, len(h.agents)+len(saved))
 	for name, a := range h.agents {
-		list = append(list, agentInfo{Name: name, Command: a.Command, Resume: a.Resume, Source: "config"})
+		list = append(list, agentInfo{Name: name, Command: a.Command, Resume: a.Resume, Chat: a.Chat, Source: "config"})
 	}
 	for _, a := range saved {
 		if _, shadowed := h.agents[a.Name]; !shadowed {
-			list = append(list, agentInfo{Name: a.Name, Command: a.Command, Resume: a.Resume, Source: "ui"})
+			list = append(list, agentInfo{Name: a.Name, Command: a.Command, Resume: a.Resume, Chat: a.Chat, Source: "ui"})
 		}
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
@@ -84,6 +87,7 @@ type agentBody struct {
 	Name    string   `json:"name"`
 	Command []string `json:"command"`
 	Resume  []string `json:"resume"`
+	Chat    bool     `json:"chat"`
 }
 
 // add saves a new agent from the UI. The route needs a fresh passkey check
@@ -110,8 +114,8 @@ func (h agentHandlers) add(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	slog.Info("agent added", "name", a.Name, "command", a.Command, "resume", a.Resume)
-	writeJSON(w, http.StatusCreated, agentInfo{Name: a.Name, Command: a.Command, Resume: a.Resume, Source: "ui"})
+	slog.Info("agent added", "name", a.Name, "command", a.Command, "resume", a.Resume, "chat", a.Chat)
+	writeJSON(w, http.StatusCreated, agentInfo{Name: a.Name, Command: a.Command, Resume: a.Resume, Chat: a.Chat, Source: "ui"})
 }
 
 // update replaces the commands of an agent added in the UI.
@@ -143,8 +147,8 @@ func (h agentHandlers) update(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	slog.Info("agent changed", "name", a.Name, "command", a.Command, "resume", a.Resume)
-	writeJSON(w, http.StatusOK, agentInfo{Name: a.Name, Command: a.Command, Resume: a.Resume, Source: "ui"})
+	slog.Info("agent changed", "name", a.Name, "command", a.Command, "resume", a.Resume, "chat", a.Chat)
+	writeJSON(w, http.StatusOK, agentInfo{Name: a.Name, Command: a.Command, Resume: a.Resume, Chat: a.Chat, Source: "ui"})
 }
 
 // remove deletes an agent added in the UI. Workspaces that ran it keep
@@ -174,7 +178,7 @@ func (h agentHandlers) checkBody(w http.ResponseWriter, body agentBody) (store.A
 	if len(body.Resume) == 0 {
 		body.Resume = nil
 	}
-	if err := config.CheckAgent(body.Name, config.Agent{Command: body.Command, Resume: body.Resume}); err != nil {
+	if err := config.CheckAgent(body.Name, config.Agent{Command: body.Command, Resume: body.Resume, Chat: body.Chat}); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return store.Agent{}, false
 	}
@@ -187,7 +191,7 @@ func (h agentHandlers) checkBody(w http.ResponseWriter, body agentBody) (store.A
 			return store.Agent{}, false
 		}
 	}
-	return store.Agent{Name: body.Name, Command: body.Command, Resume: body.Resume}, true
+	return store.Agent{Name: body.Name, Command: body.Command, Resume: body.Resume, Chat: body.Chat}, true
 }
 
 // checkProgram accepts a program name found on the daemon's PATH, or an
@@ -226,13 +230,22 @@ func (h agentHandlers) start(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "no such agent. Add it on the Settings tab")
 		return
 	}
-	argv, err := agent.Generic{Argv: cfg.Command}.Command(body.Prompt, h.ws.manager.PromptPath(ws.ID))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
+	if cfg.Chat {
+		// A chat agent gets the prompt as its first message, not in argv.
+		if len(body.Prompt) > chat.MaxMessage || strings.ContainsRune(body.Prompt, 0) {
+			writeError(w, http.StatusBadRequest, chat.ErrBadMessage.Error())
+			return
+		}
+		ws, err = h.ws.manager.StartChat(r.Context(), ws, body.Agent, cfg.Command, body.Prompt)
+	} else {
+		var argv []string
+		argv, err = agent.Generic{Argv: cfg.Command}.Command(body.Prompt, h.ws.manager.PromptPath(ws.ID))
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		ws, err = h.ws.manager.Start(r.Context(), ws, body.Agent, argv, body.Prompt)
 	}
-
-	ws, err = h.ws.manager.Start(r.Context(), ws, body.Agent, argv, body.Prompt)
 	switch {
 	case errors.Is(err, workspace.ErrConflict):
 		writeError(w, http.StatusConflict, "an agent can start only in a ready or exited workspace")
@@ -259,11 +272,20 @@ func (h agentHandlers) resume(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	if !ok || len(cfg.Resume) == 0 {
+	switch {
+	case ok && cfg.Chat:
+		// A chat agent reopens its last conversation whenever it starts.
+		if ws.State != string(workspace.Exited) || ws.Ended != workspace.EndInterrupted {
+			writeError(w, http.StatusConflict, workspace.ErrNotInterrupted.Error())
+			return
+		}
+		ws, err = h.ws.manager.StartChat(r.Context(), ws, ws.Agent, cfg.Command, "")
+	case !ok || len(cfg.Resume) == 0:
 		writeError(w, http.StatusBadRequest, "this agent has no resume command. Add one on the Settings tab")
 		return
+	default:
+		ws, err = h.ws.manager.Resume(r.Context(), ws.ID, cfg.Resume)
 	}
-	ws, err = h.ws.manager.Resume(r.Context(), ws.ID, cfg.Resume)
 	switch {
 	case errors.Is(err, workspace.ErrConflict):
 		writeError(w, http.StatusConflict, workspace.ErrNotInterrupted.Error())

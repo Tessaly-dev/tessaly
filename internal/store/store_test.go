@@ -173,6 +173,28 @@ func TestSetWorkspacePR(t *testing.T) {
 	}
 }
 
+func TestSetWorkspaceChat(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTest(t)
+	repo, err := s.AddRepo(ctx, "app", "/src/app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws := Workspace{RepoID: repo.ID, Slug: "fix", Branch: "tess/fix", Base: "abc", Path: "/w/fix", State: "ready"}
+	if err := s.AddWorkspace(ctx, &ws); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetWorkspaceChat(ctx, ws.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Workspace(ctx, ws.ID); err != nil || !got.Chat {
+		t.Errorf("Chat = %v, %v; want true", got.Chat, err)
+	}
+	if err := s.SetWorkspaceChat(ctx, 999, true); !errors.Is(err, ErrNotFound) {
+		t.Errorf("missing workspace: err = %v, want ErrNotFound", err)
+	}
+}
+
 func TestPasskeys(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
