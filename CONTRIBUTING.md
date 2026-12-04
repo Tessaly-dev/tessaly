@@ -49,6 +49,7 @@ Platform rules:
 | `internal/agent` | Adapters that turn a prompt into an agent argv, and the presets for known agent CLIs. They never run anything |
 | `internal/auth` | Login token, passkeys (WebAuthn), sign-in sessions and the middleware that guards the API |
 | `internal/control` | The host-only control socket and daemon lock behind `tess auth reset` |
+| `internal/checkpoint` | Takes a checkpoint of a workspace's files when its agent goes quiet or stops, and restores one. It listens on the event bus |
 | `internal/checks` | Keeps the status of each workspace's pull request (checks, merged or closed, merge conflicts), asking less often once checks finish |
 | `internal/config` | Finds the data folder (`~/.tessaly` or `$TESSALY_HOME`) and loads `config.toml`, including agents and `public_url` |
 | `internal/events` | The event bus. Features report what happens in a workspace with `Bus.Emit`; the bus removes secrets, writes the activity log and tells subscribers |
@@ -76,7 +77,7 @@ Every feature that does something in a workspace reports it on the event bus, so
 3. Give the kind a label in `web/src/activityApi.ts`. `TestKindsHaveLabels` fails until you do.
 4. Assert the event in the feature's tests.
 
-Anything that should react to events subscribes with `Bus.Subscribe` instead of being called by the feature. See [Activity](docs/wiki/Activity.md).
+Anything that should react to events, such as checkpoints, subscribes with `Bus.Subscribe` instead of being called by the feature. See [Activity](docs/wiki/Activity.md).
 
 ## Making a change
 

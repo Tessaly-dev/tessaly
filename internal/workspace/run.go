@@ -255,7 +255,7 @@ func (m *Manager) watch(ws store.Workspace, r *run, transcript *cappedFile) {
 
 // watchIdle returns once proc exits. Until then it emits AgentWaiting each
 // time the agent goes quiet for m.IdleAfter, which usually means it ended a
-// turn and waits for you.
+// turn and waits for you. That event also takes a checkpoint.
 func (m *Manager) watchIdle(ws store.Workspace, proc *ptyx.Process) {
 	every := min(m.IdleAfter/2, time.Second)
 	if every <= 0 {

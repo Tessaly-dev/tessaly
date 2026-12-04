@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/tessaly-dev/tessaly/internal/auth"
+	"github.com/tessaly-dev/tessaly/internal/checkpoint"
 	"github.com/tessaly-dev/tessaly/internal/checks"
 	"github.com/tessaly-dev/tessaly/internal/config"
 	"github.com/tessaly-dev/tessaly/internal/control"
@@ -190,10 +191,12 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 
 	// Every feature reports what happens in a workspace on the bus, which
-	// keeps the activity log.
+	// keeps the activity log. The checkpoint taker listens on it.
 	bus := events.New(db)
 	workspaces := workspace.NewManager(db, home)
 	workspaces.Events = bus
+	taker := checkpoint.New(db, bus, workspaces)
+	go taker.Run(ctx)
 	if err := workspaces.Recover(startCtx); err != nil {
 		fmt.Fprintf(stderr, "tess serve: %v\n", err)
 		return 1
@@ -240,6 +243,8 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		Forge:      host,
 		Checks:     watcher,
 		Updates:    newer,
+
+		Checkpoints: taker,
 	}
 	// Agents must not outlive the daemon. Stop them once serving ends,
 	// whether by Ctrl-C or an error.
