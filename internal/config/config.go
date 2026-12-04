@@ -24,6 +24,37 @@ type Config struct {
 	PublicURL string `toml:"public_url"`
 	// Updates says whether and how Tessaly looks for new releases.
 	Updates Updates `toml:"updates"`
+	// Prices maps a model name, or the start of one, to its token prices.
+	// They win over the built-in prices and the ones set in the UI.
+	Prices map[string]Price `toml:"prices"`
+}
+
+// Price is what a model costs, in US dollars per million tokens. Tessaly
+// uses it to estimate what an agent's turn cost.
+type Price struct {
+	Input      float64 `toml:"input" json:"input"`
+	Output     float64 `toml:"output" json:"output"`
+	CacheRead  float64 `toml:"cache_read" json:"cache_read"`
+	CacheWrite float64 `toml:"cache_write" json:"cache_write"`
+}
+
+// maxPrice caps each price, so a typo cannot show a huge estimate.
+const maxPrice = 10_000
+
+var modelRE = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._:/@-]{0,99}$`)
+
+// CheckPrice checks a model name and its prices. Both the config file and
+// the UI go through it.
+func CheckPrice(model string, p Price) error {
+	if !modelRE.MatchString(model) {
+		return fmt.Errorf("model %q must be 1 to 100 letters, digits or . _ : / @ -", model)
+	}
+	for _, v := range []float64{p.Input, p.Output, p.CacheRead, p.CacheWrite} {
+		if !(v >= 0 && v <= maxPrice) {
+			return fmt.Errorf("prices for %q must be between 0 and %d dollars per million tokens", model, maxPrice)
+		}
+	}
+	return nil
 }
 
 // Updates is the [updates] table. Leaving it out means checks run, once a
@@ -125,6 +156,11 @@ func (c Config) validate() error {
 	}
 	for name, a := range c.Agents {
 		if err := CheckAgent(name, a); err != nil {
+			return err
+		}
+	}
+	for model, p := range c.Prices {
+		if err := CheckPrice(model, p); err != nil {
 			return err
 		}
 	}

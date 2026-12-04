@@ -54,6 +54,7 @@ Platform rules:
 | `internal/config` | Finds the data folder (`~/.tessaly` or `$TESSALY_HOME`) and loads `config.toml`, including agents and `public_url` |
 | `internal/events` | The event bus. Features report what happens in a workspace with `Bus.Emit`; the bus removes secrets, writes the activity log and tells subscribers |
 | `internal/hooks` | Receives what agents report through their hooks (Claude Code's tool calls and turns) on `~/.tessaly/run/hooks.sock`, and emits it as activity events |
+| `internal/prices` | The token price table (built-in prices, Settings, `[prices]` in config.toml) and the dollar estimate for each agent turn |
 | `internal/forge` | The one place Tessaly talks to a code host: the `CodeHost` interface, the provider picked from the `origin` host, the GitHub provider through `gh`, and the call budget |
 | `internal/gitx` | Runs git with fixed argv arrays, never a shell |
 | `internal/ptyx` | Runs a program under a pseudo-terminal, keeps its recent output and stops its process group |

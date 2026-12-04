@@ -22,6 +22,7 @@ import (
 	"github.com/tessaly-dev/tessaly/internal/checks"
 	"github.com/tessaly-dev/tessaly/internal/config"
 	"github.com/tessaly-dev/tessaly/internal/events"
+	"github.com/tessaly-dev/tessaly/internal/prices"
 	"github.com/tessaly-dev/tessaly/internal/store"
 	"github.com/tessaly-dev/tessaly/internal/updates"
 	"github.com/tessaly-dev/tessaly/internal/version"
@@ -59,6 +60,7 @@ func testConfig(t *testing.T, port int, ui fstest.MapFS) Config {
 	taker := checkpoint.New(db, bus, manager)
 	go taker.Run(t.Context())
 	return Config{
+		Prices:      prices.Table{Config: map[string]config.Price{"from-config": {Input: 1, Output: 2}}, Store: db},
 		Port:        port,
 		UI:          ui,
 		Auth:        auth.New(testToken),
