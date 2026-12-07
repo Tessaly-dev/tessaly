@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import type { ScriptStatus } from "./scriptsApi";
 import { apiFetch, errorFrom } from "./http";
 
 export type Workspace = {
@@ -26,6 +27,8 @@ export type Workspace = {
   prUrl?: string;
   // The CI status of that pull request, once Tessaly has asked.
   checks?: ChecksSummary;
+  // The last script run since tess started, such as setup.
+  script?: ScriptStatus;
 };
 
 export type Check = { name: string; bucket: "pass" | "fail" | "pending" | "skipping" | "cancel"; link?: string };

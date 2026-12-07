@@ -156,6 +156,16 @@ func Handler(cfg Config) http.Handler {
 	api.HandleFunc("POST /api/v1/workspaces/{id}/archive", ws.archive)
 	api.HandleFunc("GET /api/v1/workspaces/{id}/diff", ws.diff)
 	api.HandleFunc("POST /api/v1/workspaces/{id}/ship", ws.ship)
+
+	sc := scriptHandlers{store: cfg.Store, ws: ws}
+	api.HandleFunc("GET /api/v1/repos/{id}/scripts", sc.get)
+	// Saving or trusting scripts lets them run code on this machine, so it
+	// needs a fresh passkey check, like adding an agent.
+	api.Handle("PUT /api/v1/repos/{id}/scripts", cfg.Auth.RequireFreshIfPasskeys(http.HandlerFunc(sc.save)))
+	api.Handle("POST /api/v1/repos/{id}/scripts/trust", cfg.Auth.RequireFreshIfPasskeys(http.HandlerFunc(sc.trust)))
+	api.HandleFunc("POST /api/v1/workspaces/{id}/scripts/{name}/run", sc.run)
+	api.HandleFunc("POST /api/v1/workspaces/{id}/scripts/stop", sc.stop)
+	api.HandleFunc("GET /api/v1/workspaces/{id}/scripts/terminal", sc.terminal)
 	act := activityHandlers{ws: ws, checkpoints: cfg.Checkpoints}
 	api.HandleFunc("GET /api/v1/workspaces/{id}/activity", act.activity)
 	api.HandleFunc("GET /api/v1/workspaces/{id}/checkpoints", act.list)

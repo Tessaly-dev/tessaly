@@ -41,6 +41,8 @@ const (
 	PRChecksChanged    Kind = "pr.checks"
 	PRStateChanged     Kind = "pr.state"
 	PushSent           Kind = "push.sent"
+	ScriptStarted      Kind = "script.started"
+	ScriptExited       Kind = "script.exited"
 )
 
 // Kinds lists every kind, for the test that checks the UI labels.
@@ -51,6 +53,7 @@ var Kinds = []Kind{
 	CheckpointTaken, CheckpointRestored,
 	PROpened, PRPushed, PRChecksChanged, PRStateChanged,
 	PushSent,
+	ScriptStarted, ScriptExited,
 }
 
 // Event is one thing that happened in a workspace.

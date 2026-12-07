@@ -45,6 +45,8 @@ export const kindLabels: Record<string, string> = {
   "pr.checks": "Checks",
   "pr.state": "Pull request",
   "push.sent": "Notification sent",
+  "script.started": "Script started",
+  "script.exited": "Script ended",
 };
 
 // label returns the name of kind, or the kind itself for one this UI does

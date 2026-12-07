@@ -57,6 +57,7 @@ Platform rules:
 | `internal/push` | Web Push notifications: the VAPID keys, RFC 8291 encryption and the sender that tells your browsers when a workspace needs you. It listens on the event bus |
 | `internal/prices` | The token price table (built-in prices, Settings, `[prices]` in config.toml) and the dollar estimate for each agent turn |
 | `internal/forge` | The one place Tessaly talks to a code host: the `CodeHost` interface, the provider picked from the `origin` host, the `Tracker` interface for issues, the GitHub provider through `gh`, and the call budget |
+| `internal/scripts` | Reads and writes a repo's `.tessaly/scripts.toml` (setup, dev, test, cleanup) and hashes it for the trust check. It never runs anything. See the Scripts wiki page |
 | `internal/secret` | The secret store: API keys in the OS keychain, or 0600 files where there is none. See the Secrets wiki page |
 | `internal/linear` | The built-in Linear extension: reads issues through Linear's GraphQL API with the key from the secret store. Read-only |
 | `internal/gitx` | Runs git with fixed argv arrays, never a shell |

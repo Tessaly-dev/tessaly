@@ -31,10 +31,11 @@ export function terminalProtocols(key: string | null = sessionKey()): string[] {
   return key ? ["tessaly", `tessaly.key.${key}`] : ["tessaly"];
 }
 
-// terminalUrl returns the socket URL for a workspace's terminal on this origin.
-export function terminalUrl(id: number, loc: Location = window.location): string {
+// terminalUrl returns the socket URL for a workspace's terminal on this
+// origin: the agent's, or with path "scripts/terminal" its scripts'.
+export function terminalUrl(id: number, loc: Location = window.location, path = "terminal"): string {
   const scheme = loc.protocol === "https:" ? "wss:" : "ws:";
-  return `${scheme}//${loc.host}/api/v1/workspaces/${encodeURIComponent(String(id))}/terminal`;
+  return `${scheme}//${loc.host}/api/v1/workspaces/${encodeURIComponent(String(id))}/${path}`;
 }
 
 // connectTerminal joins a terminal to a socket: output from the socket is

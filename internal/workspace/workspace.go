@@ -52,6 +52,9 @@ type Manager struct {
 	// shipping holds the workspaces that are committing, pushing or
 	// opening a pull request. Guarded by runMu.
 	shipping map[int64]bool
+	// scripts holds the last script run of each workspace, running or
+	// not. Guarded by runMu.
+	scripts map[int64]*scriptRun
 	// maxRuns caps how many agents run at once.
 	maxRuns int
 	// maxTranscript caps the size of one transcript file.
@@ -77,6 +80,7 @@ func NewManager(s *store.Store, home string) *Manager {
 		runs:  make(map[int64]*run),
 
 		shipping: make(map[int64]bool),
+		scripts:  make(map[int64]*scriptRun),
 
 		maxRuns:       MaxRunning,
 		maxTranscript: MaxTranscript,
@@ -203,12 +207,14 @@ func (m *Manager) create(ctx context.Context, repo store.Repo, slug string, reso
 		return m.fail(ctx, ws, err)
 	}
 	ws, err = m.move(ctx, ws, Ready, "")
-	if err == nil {
-		m.Events.Emit(ctx, events.Event{Workspace: ws.ID, Kind: events.WorkspaceCreated,
-			Summary: created(branch, repo.Name, at.from),
-			Data:    map[string]string{"branch": branch, "base": at.commit, "from": at.from}})
+	if err != nil {
+		return ws, err
 	}
-	return ws, err
+	m.Events.Emit(ctx, events.Event{Workspace: ws.ID, Kind: events.WorkspaceCreated,
+		Summary: created(branch, repo.Name, at.from),
+		Data:    map[string]string{"branch": branch, "base": at.commit, "from": at.from}})
+	m.autoSetup(ctx, repo, ws)
+	return ws, nil
 }
 
 func created(branch, repo, from string) string {
@@ -221,6 +227,10 @@ func created(branch, repo, from string) string {
 // Archive removes the workspace's worktree and keeps its branch. It refuses a
 // worktree with uncommitted or untracked files.
 func (m *Manager) Archive(ctx context.Context, repo store.Repo, ws store.Workspace) (store.Workspace, error) {
+	// A dev server must not keep running in a folder that is gone.
+	if err := m.StopScript(ctx, ws.ID); err != nil && !errors.Is(err, ErrNoScript) {
+		return ws, err
+	}
 	m.runMu.Lock()
 	defer m.runMu.Unlock()
 	// Re-read under the lock, in case another request changed it.
@@ -233,6 +243,9 @@ func (m *Manager) Archive(ctx context.Context, repo store.Repo, ws store.Workspa
 	}
 	if m.shipping[ws.ID] {
 		return ws, fmt.Errorf("%w: the workspace is shipping", ErrConflict)
+	}
+	if s := m.scripts[ws.ID]; s != nil && s.running {
+		return ws, fmt.Errorf("%w: a script is running", ErrConflict)
 	}
 	var ok bool
 	// Only remove a path git lists as this repo's worktree. A failed create
@@ -248,6 +261,7 @@ func (m *Manager) Archive(ctx context.Context, repo store.Repo, ws store.Workspa
 	}
 	ws, err = m.move(ctx, ws, Archived, "")
 	if err == nil {
+		delete(m.scripts, ws.ID)
 		m.Events.Emit(ctx, events.Event{Workspace: ws.ID, Kind: events.WorkspaceArchived,
 			Summary: "Archived the workspace. The branch " + ws.Branch + " is kept"})
 	}

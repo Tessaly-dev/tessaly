@@ -11,6 +11,7 @@ These pages are published from [`docs/wiki/`](https://github.com/tessaly-dev/tes
 - [Your work](Your-work): how the Home list and the Board group workspaces
 - [Repositories](Repositories): repo records and their API
 - [Workspaces](Workspaces): branches, worktrees, states, the diff and their API
+- [Scripts](Scripts): setup, dev, test and cleanup scripts from the repo, the trust check and their API
 - [Agents](Agents): the generic adapter, the terminal and their API
 - [Pull requests](Pull-requests): how shipping, code hosts and check status work, and their API
 - [Notifications](Notifications): push notifications, how they are encrypted and sent, and their API

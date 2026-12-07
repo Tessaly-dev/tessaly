@@ -40,6 +40,12 @@ func (h agentHandlers) terminal(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	streamTerminal(w, r, h.ws.manager.Process(ws.ID), h.ws.manager.TranscriptPath(ws.ID))
+}
+
+// streamTerminal streams proc over a WebSocket, as terminal describes.
+// When proc is nil, it sends the end of the log at logPath and closes.
+func streamTerminal(w http.ResponseWriter, r *http.Request, proc *ptyx.Process, logPath string) {
 	// net/http clears the server's read and write deadlines when Accept
 	// hijacks the connection, so a long stream is not cut. writeTimeout
 	// still guards each write.
@@ -55,9 +61,8 @@ func (h agentHandlers) terminal(w http.ResponseWriter, r *http.Request) {
 	conn.SetReadLimit(maxTerminalMessage)
 	ctx := r.Context()
 
-	proc := h.ws.manager.Process(ws.ID)
 	if proc == nil {
-		out, err := tail(h.ws.manager.TranscriptPath(ws.ID), ptyx.BufferSize)
+		out, err := tail(logPath, ptyx.BufferSize)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			_ = conn.Close(websocket.StatusInternalError, "cannot read transcript")
 			return
