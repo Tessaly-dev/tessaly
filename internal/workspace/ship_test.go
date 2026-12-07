@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/tessaly-dev/tessaly/internal/forge"
+	"github.com/tessaly-dev/tessaly/internal/gitx"
 	"github.com/tessaly-dev/tessaly/internal/store"
 )
 
@@ -175,5 +176,102 @@ func TestShipOpensPRIntoBaseBranch(t *testing.T) {
 	}
 	if len(f.opened) != 1 || f.opened[0] != "tess/hotfix|release|Hotfix|" {
 		t.Errorf("opened = %q, want a pull request into release", f.opened)
+	}
+}
+
+// prSetup adds pull request #3 from branch "feature" to the bare origin of
+// shipSetup, and returns the manager, the repo, origin and the change.
+func prSetup(t *testing.T, fork bool) (*Manager, store.Repo, string, forge.Change) {
+	t.Helper()
+	ctx := context.Background()
+	m, ws, remote := shipSetup(t)
+	repo, err := m.store.Repo(ctx, ws.RepoID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	git(t, repo.Path, "switch", "-q", "-c", "feature")
+	git(t, repo.Path, "commit", "-q", "--allow-empty", "-m", "feature")
+	head := strings.TrimSpace(git(t, repo.Path, "rev-parse", "HEAD"))
+	git(t, repo.Path, "push", "-q", "origin", "feature")
+	git(t, remote, "update-ref", "refs/pull/3/head", head)
+	git(t, repo.Path, "switch", "-q", "-")
+	git(t, repo.Path, "branch", "-D", "-q", "feature")
+	ch := forge.Change{Number: 3, Title: "Feature", URL: "https://github.com/acme/app/pull/3", HeadBranch: "feature", HeadSHA: head, Fork: fork}
+	return m, repo, remote, ch
+}
+
+func TestShipPushesToTheStartingPullRequest(t *testing.T) {
+	ctx := context.Background()
+	m, repo, remote, ch := prSetup(t, false)
+	ws, err := m.CreateFromChange(ctx, repo, "pr-3", ch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ws.Base != ch.HeadSHA || ws.PRURL != ch.URL || ws.PushBranch != "feature" {
+		t.Errorf("ws = %+v, want it on the pull request's head", ws)
+	}
+	if err := os.WriteFile(filepath.Join(ws.Path, "review.go"), []byte("package review\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f := &fakeForge{}
+	if _, err := m.Ship(ctx, ws.ID, "Address review", "", f); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.opened) != 0 {
+		t.Errorf("opened %q, want no new pull request", f.opened)
+	}
+	if head, pushed := git(t, ws.Path, "rev-parse", "HEAD"), git(t, remote, "rev-parse", "feature"); head != pushed {
+		t.Errorf("origin feature = %s, want %s", pushed, head)
+	}
+
+	// Someone else pushed to the pull request. Shipping never forces.
+	git(t, remote, "update-ref", "refs/heads/feature", ch.HeadSHA)
+	if err := os.WriteFile(filepath.Join(ws.Path, "more.go"), []byte("package review\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	git(t, repo.Path, "commit", "-q", "--allow-empty", "-m", "unrelated")
+	other := strings.TrimSpace(git(t, repo.Path, "rev-parse", "HEAD"))
+	git(t, remote, "fetch", "-q", repo.Path, other)
+	git(t, remote, "update-ref", "refs/heads/feature", other)
+	var se *ShipError
+	if _, err := m.Ship(ctx, ws.ID, "More", "", f); !errors.As(err, &se) || se.Step != "push" {
+		t.Errorf("Ship over someone else's commits = %v, want a push error", err)
+	}
+}
+
+func TestShipFromForkPullRequestOpensNewOne(t *testing.T) {
+	ctx := context.Background()
+	m, repo, _, ch := prSetup(t, true)
+	ws, err := m.CreateFromChange(ctx, repo, "pr-3", ch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ws.PRURL != "" || ws.PushBranch != "" {
+		t.Errorf("ws = %+v, want no pull request or push branch for a fork", ws)
+	}
+	if err := os.WriteFile(filepath.Join(ws.Path, "fix.go"), []byte("package fix\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f := &fakeForge{}
+	if _, err := m.Ship(ctx, ws.ID, "Take over", "", f); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.opened) != 1 || f.opened[0] != "tess/pr-3||Take over|" {
+		t.Errorf("opened = %q, want a new pull request into the default branch", f.opened)
+	}
+}
+
+func TestCreateFromChangeRefuses(t *testing.T) {
+	ctx := context.Background()
+	m, repo, _, ch := prSetup(t, false)
+	bad := ch
+	bad.HeadBranch = "--force"
+	if _, err := m.CreateFromChange(ctx, repo, "a", bad); !errors.Is(err, gitx.ErrBadBranchName) {
+		t.Errorf("bad branch: err = %v", err)
+	}
+	moved := ch
+	moved.HeadSHA = strings.Repeat("b", 40)
+	if _, err := m.CreateFromChange(ctx, repo, "b", moved); !errors.Is(err, ErrFetch) {
+		t.Errorf("moved head: err = %v", err)
 	}
 }

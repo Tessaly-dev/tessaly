@@ -22,9 +22,9 @@ function fakeApi(fail?: string) {
   const api: WorkspacesApi = {
     list: async () => [],
     agents: async () => agents,
-    create: async (repoId, name, base) => {
+    create: async (repoId, name, from) => {
       if (fail) throw new Error(fail);
-      calls.push(`create ${repoId} ${name}${base ? ` from ${base}` : ""}`);
+      calls.push(`create ${repoId} ${name}${from ? ` from ${JSON.stringify(from)}` : ""}`);
       return { id: 9, repoId, slug: name } as Workspace;
     },
     start: async (id, agent, prompt) => {
@@ -111,7 +111,45 @@ describe("NewWorkspace", () => {
     fireEvent.change(screen.getByLabelText("Workspace name"), { target: { value: "hotfix" } });
     fireEvent.click(screen.getByRole("button", { name: "Create without starting" }));
     await vi.waitFor(() => expect(onCreated).toHaveBeenCalled());
-    expect(calls).toEqual(["create 2 hotfix from trunk"]);
+    expect(calls).toEqual(['create 2 hotfix from {"base":"trunk"}']);
+  });
+
+  it("starts from an open pull request and names the workspace after it", async () => {
+    const pulls = vi.fn(async () => [
+      { number: 3, title: "Fix the login loop now please", url: "https://github.com/acme/app/pull/3", headBranch: "fix-login", headSha: "a".repeat(40) },
+      { number: 4, title: "From a fork", url: "https://github.com/acme/app/pull/4", headBranch: "main", headSha: "b".repeat(40), fork: true },
+    ]);
+    const { api, calls } = fakeApi();
+    const onCreated = vi.fn();
+    render(
+      <NewWorkspace
+        repos={repos}
+        agents={agents}
+        api={api}
+        onCreated={onCreated}
+        onCancel={vi.fn()}
+        onAddRepo={vi.fn()}
+        onSetUpAgents={vi.fn()}
+        branches={async () => ({ current: "main", branches: [] })}
+        pulls={pulls}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Start from a pull request" }));
+    fireEvent.click(await screen.findByRole("button", { name: /#4 From a fork/ }));
+    expect(screen.getByText(/comes from a fork/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(screen.getByLabelText("Base branch")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Start from a pull request" }));
+    fireEvent.click(await screen.findByRole("button", { name: /#3 Fix the login/ }));
+    expect(screen.getByRole("link", { name: "#3" }).getAttribute("href")).toBe("https://github.com/acme/app/pull/3");
+    expect(screen.getByText("fix-login", { selector: "code" })).toBeTruthy();
+    expect(screen.queryByLabelText("Base branch")).toBeNull();
+    expect((screen.getByLabelText("Workspace name") as HTMLInputElement).value).toBe("pr-3-fix-the-login-loop");
+
+    fireEvent.click(screen.getByRole("button", { name: "Create without starting" }));
+    await vi.waitFor(() => expect(onCreated).toHaveBeenCalled());
+    expect(calls).toEqual(['create 1 pr-3-fix-the-login-loop from {"pr":3}']);
   });
 
   it("asks for a task or a name", () => {

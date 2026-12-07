@@ -1122,6 +1122,11 @@ kbd {
   font-size: 13px;
 }
 
+.pull-chip {
+  display: grid;
+  margin-top: 12px;
+}
+
 .issue-picker {
   display: grid;
   gap: 8px;

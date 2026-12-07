@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/tessaly-dev/tessaly/internal/events"
+	"github.com/tessaly-dev/tessaly/internal/forge"
 	"github.com/tessaly-dev/tessaly/internal/gitx"
 	"github.com/tessaly-dev/tessaly/internal/store"
 )
@@ -105,6 +106,64 @@ var ErrNoBase = errors.New("the repository has no branch with that name. Pick on
 // The workspace's pull request goes into base, or into the default branch
 // when base is empty or on a remote other than Remote.
 func (m *Manager) CreateFrom(ctx context.Context, repo store.Repo, slug, base string) (store.Workspace, error) {
+	return m.create(ctx, repo, slug, func() (start, error) {
+		if base == "" {
+			commit, err := gitx.Head(ctx, repo.Path)
+			if err != nil {
+				return start{}, fmt.Errorf("the repo has no commit to branch from: %w", err)
+			}
+			return start{commit: commit}, nil
+		}
+		commit, remote, err := gitx.BranchCommit(ctx, repo.Path, base)
+		if errors.Is(err, gitx.ErrNoBranch) {
+			return start{}, ErrNoBase
+		}
+		if err != nil {
+			return start{}, err
+		}
+		return start{commit: commit, from: base, baseBranch: gitx.TargetBranch(base, remote, Remote)}, nil
+	})
+}
+
+// CreateFromChange makes a branch and a worktree for a new workspace in
+// repo, based on the head of the open pull request ch. It fetches that
+// head from Remote. Shipping pushes to the pull request's own branch, so
+// the same pull request picks up the work. A pull request from a fork
+// cannot be pushed to through Remote, so shipping one opens a new pull
+// request into the default branch.
+func (m *Manager) CreateFromChange(ctx context.Context, repo store.Repo, slug string, ch forge.Change) (store.Workspace, error) {
+	return m.create(ctx, repo, slug, func() (start, error) {
+		if err := gitx.CheckBranchName(ctx, repo.Path, ch.HeadBranch); err != nil {
+			return start{}, err
+		}
+		if err := gitx.FetchPull(ctx, repo.Path, Remote, ch.Number, ch.HeadSHA); err != nil {
+			return start{}, fmt.Errorf("%w #%d: %w", ErrFetch, ch.Number, err)
+		}
+		s := start{commit: ch.HeadSHA, from: fmt.Sprintf("pull request #%d", ch.Number)}
+		if !ch.Fork {
+			s.pushBranch, s.prURL = ch.HeadBranch, ch.URL
+		}
+		return s, nil
+	})
+}
+
+// ErrFetch means fetching a pull request's head failed. Its text, with
+// credentials hidden, says why.
+var ErrFetch = errors.New("could not fetch pull request")
+
+// start is where a new workspace begins and where its work goes.
+type start struct {
+	// commit is the commit the branch starts at.
+	commit string
+	// from names it for the activity timeline, empty for HEAD.
+	from string
+	// baseBranch, pushBranch and prURL fill the workspace's fields.
+	baseBranch, pushBranch, prURL string
+}
+
+// create checks slug, asks resolve where to start, then stores the
+// workspace and makes its branch and worktree.
+func (m *Manager) create(ctx context.Context, repo store.Repo, slug string, resolve func() (start, error)) (store.Workspace, error) {
 	if !ValidSlug(slug) {
 		return store.Workspace{}, ErrBadSlug
 	}
@@ -116,23 +175,9 @@ func (m *Manager) CreateFrom(ctx context.Context, repo store.Repo, slug, base st
 	if exists {
 		return store.Workspace{}, ErrBranchExists
 	}
-	target := ""
-	from := base
-	if base == "" {
-		base, err = gitx.Head(ctx, repo.Path)
-		if err != nil {
-			return store.Workspace{}, fmt.Errorf("the repo has no commit to branch from: %w", err)
-		}
-	} else {
-		var remote bool
-		base, remote, err = gitx.BranchCommit(ctx, repo.Path, from)
-		if errors.Is(err, gitx.ErrNoBranch) {
-			return store.Workspace{}, ErrNoBase
-		}
-		if err != nil {
-			return store.Workspace{}, err
-		}
-		target = gitx.TargetBranch(from, remote, Remote)
+	at, err := resolve()
+	if err != nil {
+		return store.Workspace{}, err
 	}
 
 	path, err := m.worktreePath(repo.Name, slug)
@@ -152,12 +197,13 @@ func (m *Manager) CreateFrom(ctx context.Context, repo store.Repo, slug, base st
 
 	// Store the row first: the unique (repo, slug) key stops two requests
 	// from making the same workspace at once.
-	ws := store.Workspace{RepoID: repo.ID, Slug: slug, Branch: branch, Base: base, BaseBranch: target, Path: path, State: string(Creating)}
+	ws := store.Workspace{RepoID: repo.ID, Slug: slug, Branch: branch, Base: at.commit, BaseBranch: at.baseBranch,
+		PushBranch: at.pushBranch, PRURL: at.prURL, Path: path, State: string(Creating)}
 	if err := m.store.AddWorkspace(ctx, &ws); err != nil {
 		return store.Workspace{}, err
 	}
 
-	if err := gitx.AddWorktree(ctx, repo.Path, path, branch, base); err != nil {
+	if err := gitx.AddWorktree(ctx, repo.Path, path, branch, at.commit); err != nil {
 		return m.fail(ctx, ws, err)
 	}
 	ws, err = m.move(ctx, ws, Ready, "")
@@ -165,8 +211,8 @@ func (m *Manager) CreateFrom(ctx context.Context, repo store.Repo, slug, base st
 		return ws, err
 	}
 	m.Events.Emit(ctx, events.Event{Workspace: ws.ID, Kind: events.WorkspaceCreated,
-		Summary: created(branch, repo.Name, from),
-		Data:    map[string]string{"branch": branch, "base": base, "from": from}})
+		Summary: created(branch, repo.Name, at.from),
+		Data:    map[string]string{"branch": branch, "base": at.commit, "from": at.from}})
 	m.autoSetup(ctx, repo, ws)
 	return ws, nil
 }

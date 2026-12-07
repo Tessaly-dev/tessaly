@@ -49,11 +49,15 @@ export type ChecksSummary = {
 // chat is true for an agent that speaks ACP, which Tessaly shows as a chat.
 export type Agent = { name: string; command: string[]; resume?: string[]; chat?: boolean; source?: "config" | "ui" };
 
+// Start is where a new workspace starts other than HEAD: a base branch, or
+// an open pull request, whose branch shipping then pushes to.
+export type Start = { base: string } | { pr: number };
+
 export type WorkspacesApi = {
   list(): Promise<Workspace[]>;
-  // base is the branch to start from, as listBranches names it. Empty or
-  // left out means the repository's current HEAD.
-  create(repoId: number, name: string, base?: string): Promise<Workspace>;
+  // from is where to start: a branch as listBranches names it, or an open
+  // pull request by number. Left out means the repository's current HEAD.
+  create(repoId: number, name: string, from?: Start): Promise<Workspace>;
   archive(id: number): Promise<Workspace>;
   agents(): Promise<Agent[]>;
   start(id: number, agent: string, prompt: string): Promise<Workspace>;
@@ -69,11 +73,11 @@ export function workspacesApi(fetcher: typeof fetch = apiFetch): WorkspacesApi {
       return (await res.json()) as Workspace[];
     },
 
-    async create(repoId: number, name: string, base?: string) {
+    async create(repoId: number, name: string, from?: Start) {
       const res = await fetcher("/api/v1/workspaces", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(base ? { repoId, name, base } : { repoId, name }),
+        body: JSON.stringify({ repoId, name, ...from }),
       });
       if (!res.ok) throw await errorFrom(res, "creating the workspace");
       return (await res.json()) as Workspace;

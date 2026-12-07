@@ -7,6 +7,7 @@ import (
 	"errors"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -108,5 +109,76 @@ func TestTargetBranch(t *testing.T) {
 		if got := TargetBranch(tc.base, tc.remote, "origin"); got != tc.want {
 			t.Errorf("TargetBranch(%q, %v) = %q, want %q", tc.base, tc.remote, got, tc.want)
 		}
+	}
+}
+
+func TestCheckBranchName(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	for name, ok := range map[string]bool{"main": true, "fix/login": true, "": false, "-b": false, "a..b": false, "a b": false, "x.lock": false} {
+		if err := CheckBranchName(ctx, dir, name); (err == nil) != ok {
+			t.Errorf("CheckBranchName(%q) = %v, want ok %v", name, err, ok)
+		}
+	}
+}
+
+// pullRepo makes an origin with a pull request ref, as GitHub keeps one,
+// and a clone of it. It returns the clone, origin and the pull request's
+// head commit.
+func pullRepo(t *testing.T) (clone, origin, head string) {
+	t.Helper()
+	origin, _ = diffRepo(t)
+	gitIn(t, origin, "switch", "-q", "-c", "feature")
+	gitIn(t, origin, "commit", "-q", "--allow-empty", "-m", "feature")
+	head, err := Head(context.Background(), origin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, origin, "update-ref", "refs/pull/4/head", head)
+	gitIn(t, origin, "switch", "-q", "-")
+	gitIn(t, origin, "branch", "-D", "feature")
+	clone = filepath.Join(t.TempDir(), "clone")
+	gitIn(t, origin, "clone", "-q", origin, clone)
+	return clone, origin, head
+}
+
+func TestFetchPull(t *testing.T) {
+	ctx := context.Background()
+	clone, _, head := pullRepo(t)
+	if err := FetchPull(ctx, clone, "origin", 4, head); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(ctx, clone, "cat-file", "-e", head+"^{commit}"); err != nil {
+		t.Errorf("head not fetched: %v", err)
+	}
+	// A commit the pull request does not have means it moved on.
+	if err := FetchPull(ctx, clone, "origin", 4, strings.Repeat("a", 40)); err == nil || !strings.Contains(err.Error(), "Try again") {
+		t.Errorf("moved pull request: err = %v", err)
+	}
+	for _, tc := range []struct {
+		n      int
+		commit string
+	}{{0, head}, {4, "HEAD"}, {4, "--all"}} {
+		if err := FetchPull(ctx, clone, "origin", tc.n, tc.commit); err == nil {
+			t.Errorf("FetchPull(%d, %q) took bad input", tc.n, tc.commit)
+		}
+	}
+}
+
+func TestPushToOtherBranch(t *testing.T) {
+	ctx := context.Background()
+	clone, origin, _ := pullRepo(t)
+	gitIn(t, clone, "switch", "-q", "-c", "tess/fix")
+	gitIn(t, clone, "commit", "-q", "--allow-empty", "-m", "fix")
+	if err := PushTo(ctx, clone, "origin", "tess/fix", "their-branch"); err != nil {
+		t.Fatal(err)
+	}
+	want, _ := Head(ctx, clone)
+	got, err := run(ctx, origin, "rev-parse", "refs/heads/their-branch")
+	if err != nil || got != want {
+		t.Errorf("origin their-branch = %q, %v; want %q", got, err, want)
+	}
+	if err := PushTo(ctx, clone, "origin", "tess/fix", "--force"); !errors.Is(err, ErrBadBranchName) {
+		t.Errorf("PushTo(--force) err = %v", err)
 	}
 }

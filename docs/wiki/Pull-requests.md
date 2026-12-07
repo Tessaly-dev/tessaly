@@ -13,6 +13,8 @@ Tessaly uses the user's own `gh` sign-in and git credentials, through `internal/
 3. pushes `tess/<name>` to `origin` and sets it as the upstream, never with `--force`
 4. runs `gh pr create` to open a pull request into the workspace's base branch (see [Workspaces: Base branch](Workspaces#base-branch)), or the repo's default branch when it has none, or uses the one already open for the branch
 
+A workspace started from an open pull request in the same repository pushes `tess/<name>` to that pull request's branch instead, and opens nothing (see [Workspaces: Pull requests](Workspaces#pull-requests)). The push never forces, so new commits on that branch from someone else stop it until you bring them in.
+
 Shipping is refused while an agent runs, and archiving is refused while a workspace ships. Shipping again on a workspace with an open pull request commits and pushes the new changes, which is how Push changes in the UI works.
 
 Tessaly's commits and pushes skip the repo's git hooks, such as `pre-commit` and `pre-push`. An agent can change those hooks, so running them would run its code as you. Every git call in `internal/gitx` sets `core.hooksPath=/dev/null` (`TestShipSkipsHooks`).

@@ -54,3 +54,19 @@ export function listBranches(fetcher: typeof fetch = apiFetch): ListBranches {
     return (await res.json()) as Branches;
   };
 }
+
+// Pull is an open pull request to start a workspace from. Its title was
+// written by others, so React renders it as text only.
+export type Pull = { number: number; title: string; url: string; headBranch: string; headSha: string; fork?: boolean };
+
+export type ListPulls = (repoId: number, query: string) => Promise<Pull[]>;
+
+// listPulls reads a repository's open pull requests, narrowed by query.
+export function listPulls(fetcher: typeof fetch = apiFetch): ListPulls {
+  return async (repoId: number, query: string) => {
+    const q = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : "";
+    const res = await fetcher(`/api/v1/repos/${encodeURIComponent(String(repoId))}/pulls${q}`, { headers: { Accept: "application/json" } });
+    if (!res.ok) throw await errorFrom(res, "listing pull requests");
+    return (await res.json()) as Pull[];
+  };
+}
