@@ -11,7 +11,7 @@ test = "pnpm test"
 cleanup = "docker compose down"
 ```
 
-- `setup` runs when a workspace is created.
+- `setup` runs when a workspace is created, except one made from a fork's pull request. Someone outside the repo wrote that code, and setup often runs it (install scripts, for one), so the activity log says setup did not run and you press its button once you have looked.
 - `dev`, `test` and `cleanup` run when you press their buttons on the workspace's Scripts tab. `setup` gets a button too, to run it again.
 
 Every key is optional. Any other key is an error, so a typo shows on the Scripts tab instead of being ignored. `internal/scripts` reads, writes and hashes the file. `internal/workspace/scripts.go` runs the scripts.

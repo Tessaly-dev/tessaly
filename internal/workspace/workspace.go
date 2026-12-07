@@ -139,7 +139,7 @@ func (m *Manager) CreateFromChange(ctx context.Context, repo store.Repo, slug st
 		if err := gitx.FetchPull(ctx, repo.Path, Remote, ch.Number, ch.HeadSHA); err != nil {
 			return start{}, fmt.Errorf("%w #%d: %w", ErrFetch, ch.Number, err)
 		}
-		s := start{commit: ch.HeadSHA, from: fmt.Sprintf("pull request #%d", ch.Number)}
+		s := start{commit: ch.HeadSHA, from: fmt.Sprintf("pull request #%d", ch.Number), fork: ch.Fork}
 		if !ch.Fork {
 			s.pushBranch, s.prURL = ch.HeadBranch, ch.URL
 		}
@@ -159,6 +159,9 @@ type start struct {
 	from string
 	// baseBranch, pushBranch and prURL fill the workspace's fields.
 	baseBranch, pushBranch, prURL string
+	// fork is true when the code comes from a fork: someone who cannot
+	// push to the repo wrote it, so setup must not run on it by itself.
+	fork bool
 }
 
 // create checks slug, asks resolve where to start, then stores the
@@ -213,7 +216,7 @@ func (m *Manager) create(ctx context.Context, repo store.Repo, slug string, reso
 	m.Events.Emit(ctx, events.Event{Workspace: ws.ID, Kind: events.WorkspaceCreated,
 		Summary: created(branch, repo.Name, at.from),
 		Data:    map[string]string{"branch": branch, "base": at.commit, "from": at.from}})
-	m.autoSetup(ctx, repo, ws)
+	m.autoSetup(ctx, repo, ws, at.fork)
 	return ws, nil
 }
 
