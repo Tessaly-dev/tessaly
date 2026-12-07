@@ -35,6 +35,9 @@ test("on a phone, text boxes do not zoom and buttons are big enough to tap", asy
   await expect(page.getByLabel("Agent screen as text")).toContainText("task: Say hi");
 
   expect(await fontSize(page.getByLabel("Message to echo"))).toBeGreaterThanOrEqual(16);
+  await page.keyboard.press("Control+k");
+  expect(await fontSize(page.getByLabel("Search commands and workspaces"))).toBeGreaterThanOrEqual(16);
+  await page.keyboard.press("Escape");
   for (const name of ["Send", "Stop agent", "Terminal", "continue"]) {
     expect(await height(page.getByRole("button", { name, exact: true })), name).toBeGreaterThanOrEqual(44);
   }

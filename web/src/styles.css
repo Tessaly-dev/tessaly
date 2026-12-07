@@ -1959,7 +1959,7 @@ div.tool,
   input:not([type="checkbox"], [type="radio"]),
   textarea,
   select,
-  .palette > input {
+  .palette > input[aria-label] {
     font-size: 16px;
   }
 
