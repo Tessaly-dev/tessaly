@@ -118,7 +118,9 @@ func (l Local) writeFile(name, value string) error {
 	if err := os.MkdirAll(l.Dir, 0o700); err != nil {
 		return fmt.Errorf("save secret %s: %w", name, err)
 	}
-	if err := os.Chmod(l.Dir, 0o700); err != nil {
+	// A folder made before keeps its mode, so tighten it. A folder needs
+	// the x bit, so 0700 is the least it can have.
+	if err := os.Chmod(l.Dir, 0o700); err != nil { // #nosec G302 -- a folder, not a file.
 		return fmt.Errorf("save secret %s: %w", name, err)
 	}
 	f, err := os.CreateTemp(l.Dir, ".tmp-*")
@@ -126,7 +128,9 @@ func (l Local) writeFile(name, value string) error {
 		return fmt.Errorf("save secret %s: %w", name, err)
 	}
 	tmp := f.Name()
-	defer os.Remove(tmp) // #nosec G104 -- gone after the rename.
+	// After the rename the temp name is gone, so this only cleans up a
+	// failed write.
+	defer func() { _ = os.Remove(tmp) }()
 	_, werr := f.WriteString(value + "\n")
 	if cerr := f.Close(); werr == nil {
 		werr = cerr
