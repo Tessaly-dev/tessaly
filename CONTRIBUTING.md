@@ -56,6 +56,7 @@ Platform rules:
 | `internal/hooks` | Receives what agents report through their hooks (Claude Code's tool calls and turns) on `~/.tessaly/run/hooks.sock`, and emits it as activity events |
 | `internal/prices` | The token price table (built-in prices, Settings, `[prices]` in config.toml) and the dollar estimate for each agent turn |
 | `internal/forge` | The one place Tessaly talks to a code host: the `CodeHost` interface, the provider picked from the `origin` host, the `Tracker` interface for issues, the GitHub provider through `gh`, and the call budget |
+| `internal/secret` | The secret store: API keys in the OS keychain, or 0600 files where there is none. See the Secrets wiki page |
 | `internal/gitx` | Runs git with fixed argv arrays, never a shell |
 | `internal/ptyx` | Runs a program under a pseudo-terminal, keeps its recent output and stops its process group |
 | `internal/server` | HTTP server, routes and security middleware |
