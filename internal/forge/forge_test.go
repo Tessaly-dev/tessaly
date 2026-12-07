@@ -44,7 +44,7 @@ func TestOpenPR(t *testing.T) {
 	bin, dir := fakeGH(t, `echo "Creating pull request" >&2; echo https://github.com/acme/app/pull/7`)
 	t.Setenv("GIT_DIR", "/elsewhere")
 
-	url, err := GitHub{Bin: bin}.OpenChange(context.Background(), t.TempDir(), "tess/fix", "--draft; rm -rf ~", "Body\n--web")
+	url, err := GitHub{Bin: bin}.OpenChange(context.Background(), t.TempDir(), "tess/fix", "", "--draft; rm -rf ~", "Body\n--web")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,6 +64,16 @@ func TestOpenPR(t *testing.T) {
 	}
 }
 
+func TestOpenPRIntoBase(t *testing.T) {
+	bin, dir := fakeGH(t, `echo https://github.com/acme/app/pull/8`)
+	if _, err := (GitHub{Bin: bin}).OpenChange(context.Background(), t.TempDir(), "tess/fix", "--web", "t", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, filepath.Join(dir, "args")); !strings.HasSuffix(got, "--body-file=-\n--base=--web\n") {
+		t.Errorf("args = %q", got)
+	}
+}
+
 func TestOpenPRUsesExistingPR(t *testing.T) {
 	bin, dir := fakeGH(t, `if [ "$2" = create ]; then
   echo 'a pull request for branch "tess/fix" into branch "main" already exists:' >&2
@@ -71,7 +81,7 @@ func TestOpenPRUsesExistingPR(t *testing.T) {
   exit 1
 fi
 echo https://github.com/acme/app/pull/3`)
-	url, err := GitHub{Bin: bin}.OpenChange(context.Background(), t.TempDir(), "tess/fix", "t", "")
+	url, err := GitHub{Bin: bin}.OpenChange(context.Background(), t.TempDir(), "tess/fix", "", "t", "")
 	if err != nil || url != "https://github.com/acme/app/pull/3" {
 		t.Fatalf("OpenChange = %q, %v", url, err)
 	}
@@ -82,19 +92,19 @@ echo https://github.com/acme/app/pull/3`)
 
 func TestOpenPRErrors(t *testing.T) {
 	ctx := context.Background()
-	if _, err := (GitHub{Bin: filepath.Join(t.TempDir(), "no-gh")}).OpenChange(ctx, t.TempDir(), "b", "t", ""); !errors.Is(err, ErrNoCLI) {
+	if _, err := (GitHub{Bin: filepath.Join(t.TempDir(), "no-gh")}).OpenChange(ctx, t.TempDir(), "b", "", "t", ""); !errors.Is(err, ErrNoCLI) {
 		t.Errorf("missing gh: err = %v, want ErrNoCLI", err)
 	}
 
 	bin, _ := fakeGH(t, `echo "fatal: https://me:ghp_secret@github.com/a/b denied" >&2; exit 1`)
-	_, err := GitHub{Bin: bin}.OpenChange(ctx, t.TempDir(), "b", "t", "")
+	_, err := GitHub{Bin: bin}.OpenChange(ctx, t.TempDir(), "b", "", "t", "")
 	if err == nil || strings.Contains(err.Error(), "ghp_secret") || !strings.Contains(err.Error(), "denied") {
 		t.Errorf("failing gh: err = %v, want the redacted message", err)
 	}
 
 	for _, out := range []string{"javascript:alert(1)", "http://github.com/a/b/pull/1", "https://u:p@github.com/x", "not a url"} {
 		bin, _ := fakeGH(t, "echo '"+out+"'")
-		if url, err := (GitHub{Bin: bin}).OpenChange(ctx, t.TempDir(), "b", "t", ""); err == nil {
+		if url, err := (GitHub{Bin: bin}).OpenChange(ctx, t.TempDir(), "b", "", "t", ""); err == nil {
 			t.Errorf("gh printed %q: url = %q, want an error", out, url)
 		}
 	}
@@ -219,7 +229,7 @@ func TestAutoPicksTheProvider(t *testing.T) {
 		if _, err := a.For(ctx, repo); !errors.Is(err, ErrUnsupported) {
 			t.Errorf("%q: For err = %v, want ErrUnsupported", url, err)
 		}
-		if _, err := a.OpenChange(ctx, repo, "b", "t", ""); !errors.Is(err, ErrUnsupported) {
+		if _, err := a.OpenChange(ctx, repo, "b", "", "t", ""); !errors.Is(err, ErrUnsupported) {
 			t.Errorf("%q: OpenChange err = %v, want ErrUnsupported", url, err)
 		}
 	}
@@ -239,7 +249,7 @@ func TestAutoPicksTheProvider(t *testing.T) {
 		t.Errorf("gh auth asked %d more times after recheckNo, want 1", n-before)
 	}
 
-	url, err := a.OpenChange(ctx, repoWithOrigin(t, "https://github.com/acme/app.git"), "b", "t", "")
+	url, err := a.OpenChange(ctx, repoWithOrigin(t, "https://github.com/acme/app.git"), "b", "", "t", "")
 	if err != nil || url != "https://x.example.com/pull/1" {
 		t.Errorf("OpenChange = %q, %v", url, err)
 	}
@@ -288,7 +298,7 @@ func TestRateLimitPausesCalls(t *testing.T) {
 	if _, err := g.ChangeStatus(ctx, t.TempDir(), "https://github.com/a/b/pull/1"); err == nil {
 		t.Fatal("want an error")
 	}
-	if _, err := g.OpenChange(ctx, t.TempDir(), "b", "t", ""); !errors.Is(err, ErrRateLimited) {
+	if _, err := g.OpenChange(ctx, t.TempDir(), "b", "", "t", ""); !errors.Is(err, ErrRateLimited) {
 		t.Errorf("after a rate limit: err = %v, want ErrRateLimited", err)
 	}
 	if n := strings.Count(read(t, filepath.Join(dir, "args")), "pr\n"); n != 1 {

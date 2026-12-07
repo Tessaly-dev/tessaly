@@ -88,6 +88,35 @@ func (h repoHandlers) remove(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// branches lists the repo's local and remote-tracking branches, and the one
+// HEAD is on, for picking a new workspace's base. It reads only what git
+// has locally and never fetches.
+func (h repoHandlers) branches(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "no such repository")
+		return
+	}
+	repo, err := h.store.Repo(r.Context(), id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "no such repository")
+		return
+	}
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	current, list, err := gitx.Branches(r.Context(), repo.Path)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Current  string        `json:"current"`
+		Branches []gitx.Branch `json:"branches"`
+	}{current, list})
+}
+
 var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)
 
 // repoSlug turns the folder name into a short name made of [a-z0-9-], used in

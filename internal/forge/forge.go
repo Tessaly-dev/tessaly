@@ -18,9 +18,10 @@ import (
 // requests on GitLab. dir is always a work tree of the repo.
 type CodeHost interface {
 	// OpenChange opens a change from branch, which must already be
-	// pushed, into the repo's default branch, and returns its https URL.
-	// When one is already open for branch, it returns that one's URL.
-	OpenChange(ctx context.Context, dir, branch, title, body string) (string, error)
+	// pushed, into base, or into the repo's default branch when base is
+	// empty, and returns its https URL. When one is already open for
+	// branch, it returns that one's URL.
+	OpenChange(ctx context.Context, dir, branch, base, title, body string) (string, error)
 	// ChangeStatus returns the state, merge status and CI checks of the
 	// change at changeURL.
 	ChangeStatus(ctx context.Context, dir, changeURL string) (ChangeStatus, error)

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it, vi } from "vitest";
-import { reposApi } from "./reposApi";
+import { listBranches, reposApi } from "./reposApi";
 
 function reply(status: number, body: unknown): typeof fetch {
   return vi.fn(async () => new Response(body === undefined ? null : JSON.stringify(body), { status })) as unknown as typeof fetch;
@@ -33,5 +33,15 @@ describe("reposApi", () => {
     const fetcher = reply(204, undefined);
     await reposApi(fetcher).remove(7);
     expect(fetcher).toHaveBeenCalledWith("/api/v1/repos/7", { method: "DELETE" });
+  });
+});
+
+describe("listBranches", () => {
+  it("reads a repository's branches", async () => {
+    const branches = { current: "main", branches: [{ name: "main" }, { name: "origin/release", remote: true }] };
+    const fetcher = reply(200, branches);
+    await expect(listBranches(fetcher)(3)).resolves.toEqual(branches);
+    expect(fetcher).toHaveBeenCalledWith("/api/v1/repos/3/branches", { headers: { Accept: "application/json" } });
+    await expect(listBranches(reply(404, { error: "no such repository" }))(9)).rejects.toThrow("no such repository");
   });
 });

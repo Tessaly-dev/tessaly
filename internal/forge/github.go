@@ -28,10 +28,15 @@ type GitHub struct {
 	Budget *Budget
 }
 
-// OpenChange runs gh pr create. The title goes in as one --title= argument
-// and the body on stdin, so neither can be read as a flag.
-func (g GitHub) OpenChange(ctx context.Context, dir, branch, title, body string) (string, error) {
-	out, err := g.run(ctx, dir, body, true, "pr", "create", "--head="+branch, "--title="+title, "--body-file=-")
+// OpenChange runs gh pr create. The title and base go in as one --title=
+// and --base= argument each and the body on stdin, so none can be read as
+// a flag.
+func (g GitHub) OpenChange(ctx context.Context, dir, branch, base, title, body string) (string, error) {
+	args := []string{"pr", "create", "--head=" + branch, "--title=" + title, "--body-file=-"}
+	if base != "" {
+		args = append(args, "--base="+base)
+	}
+	out, err := g.run(ctx, dir, body, true, args...)
 	if err != nil && strings.Contains(err.Error(), "already exists") {
 		// The branch already has an open pull request, perhaps opened
 		// outside Tessaly. Use it.

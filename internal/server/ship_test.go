@@ -21,7 +21,7 @@ import (
 
 type fakeForge struct{ err error }
 
-func (f fakeForge) OpenChange(context.Context, string, string, string, string) (string, error) {
+func (f fakeForge) OpenChange(context.Context, string, string, string, string, string) (string, error) {
 	if f.err != nil {
 		return "", f.err
 	}
