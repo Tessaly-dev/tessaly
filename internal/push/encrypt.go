@@ -91,7 +91,7 @@ func encrypt(plaintext []byte, p256dh, auth []byte, salt []byte, server *ecdh.Pr
 	out := make([]byte, 0, 16+4+1+len(asPublic)+len(plaintext)+1+gcm.Overhead())
 	out = append(out, salt...)
 	out = binary.BigEndian.AppendUint32(out, recordSize)
-	out = append(out, byte(len(asPublic)))
+	out = append(out, 65) // idlen: an uncompressed P-256 point is 65 bytes
 	out = append(out, asPublic...)
 	record := append(append([]byte{}, plaintext...), 0x02)
 	return gcm.Seal(out, nonce, record, nil), nil

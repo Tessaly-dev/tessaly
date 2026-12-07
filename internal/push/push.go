@@ -101,7 +101,7 @@ func ServiceFromEnv() (*url.URL, error) {
 		return nil, fmt.Errorf("%s %q is not a URL", ServiceEnv, raw)
 	}
 	local := u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost"
-	if u.Scheme != "https" && !(u.Scheme == "http" && local) {
+	if u.Scheme != "https" && (u.Scheme != "http" || !local) {
 		return nil, fmt.Errorf("%s must use https, or http on 127.0.0.1", ServiceEnv)
 	}
 	return u, nil

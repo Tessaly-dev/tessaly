@@ -173,8 +173,10 @@ func TestVAPIDHeader(t *testing.T) {
 	}
 	sig, _ := decodeKey(parts[2])
 	raw, _ := decodeKey(k1)
-	x, y := elliptic.Unmarshal(elliptic.P256(), raw) //nolint:staticcheck // test only
-	pub := &ecdsa.PublicKey{Curve: elliptic.P256(), X: x, Y: y}
+	pub, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), raw)
+	if err != nil {
+		t.Fatal(err)
+	}
 	sum := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
 	if !ecdsa.Verify(pub, sum[:], new(big.Int).SetBytes(sig[:32]), new(big.Int).SetBytes(sig[32:])) {
 		t.Error("signature does not verify")
