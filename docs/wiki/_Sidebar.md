@@ -10,6 +10,7 @@
 - [Checkpoints](Checkpoints)
 - [Notifications](Notifications)
 - [Updates](Updates)
+- [Secrets](Secrets)
 - [Releasing](Releasing)
 - [Threat model](Threat-model)
 - [User docs](https://tessaly.dev/docs/)
