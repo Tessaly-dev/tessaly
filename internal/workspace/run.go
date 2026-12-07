@@ -72,6 +72,9 @@ func (m *Manager) startRun(ctx context.Context, ws store.Workspace, agentName st
 	if err != nil {
 		return ws, err
 	}
+	if s := m.scripts[ws.ID]; s != nil && s.running && s.name == "setup" {
+		return ws, m.queueAfterSetup(s, ws, agentName, argv, prompt, isChat)
+	}
 	ws, err = m.start(ctx, ws, agentName, argv, prompt, isChat)
 	if err == nil {
 		data := map[string]string{"agent": agentName}
@@ -333,6 +336,7 @@ func (m *Manager) StopAll(ctx context.Context) {
 	for _, r := range runs {
 		wg.Go(func() { r.stop(ctx) })
 	}
+	wg.Go(func() { m.stopScripts(ctx) })
 	wg.Wait()
 }
 
@@ -441,7 +445,12 @@ func (m *Manager) removePrompt(id int64) {
 // openTranscript opens the transcript of workspace id for appending. If it
 // is full, it moves it to <path>.1 first and starts a new one.
 func (m *Manager) openTranscript(id int64) (*cappedFile, error) {
-	path := m.TranscriptPath(id)
+	return m.openLog(m.TranscriptPath(id))
+}
+
+// openLog opens the log at path for appending. If it is full, it moves it
+// to <path>.1 first and starts a new one.
+func (m *Manager) openLog(path string) (*cappedFile, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("create logs folder: %w", err)
 	}

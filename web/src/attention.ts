@@ -24,7 +24,7 @@ export const statusText: Record<Attention, string> = {
 };
 
 // WorkspaceTab is a view of one workspace.
-export type WorkspaceTab = "agent" | "changes" | "pr" | "activity";
+export type WorkspaceTab = "agent" | "changes" | "pr" | "activity" | "scripts";
 
 // nextStep is the one action that moves a workspace forward, and the tab it
 // opens. Archived work has none.
@@ -60,6 +60,8 @@ export function attention(ws: Workspace): Attention {
       if (ws.ended === "stopped" || ws.exitCode === 0) return "review";
       return "failed";
     default:
+      // An agent waiting for setup counts as working.
+      if (ws.script?.queued) return "running";
       // A workspace shipped by hand, with no agent run, waits for review too.
       return ws.prUrl ? "review" : "idle";
   }
@@ -77,6 +79,7 @@ export function reason(ws: Workspace): string {
     case "creating":
       return "Setting up the worktree";
     case "ready":
+      if (ws.script?.queued) return `Running setup. ${ws.script.queued} starts when it ends`;
       return ws.prUrl ? prReason(ws) : "No agent has run yet";
     case "running":
       if (ws.approval) return `${ws.agent ?? "The agent"} asks permission`;

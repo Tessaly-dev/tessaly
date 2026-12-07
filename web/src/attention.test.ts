@@ -87,3 +87,11 @@ describe("nextStep", () => {
     expect(nextStep(ws({ state: "archived" }))).toBeNull();
   });
 });
+
+describe("an agent waiting for setup", () => {
+  it("counts as working and says so", () => {
+    const w = ws({ state: "ready", script: { name: "setup", running: true, queued: "claude" } });
+    expect(attention(w)).toBe("running");
+    expect(reason(w)).toBe("Running setup. claude starts when it ends");
+  });
+});

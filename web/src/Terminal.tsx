@@ -15,10 +15,12 @@ type Props = {
   // input, when given, is set to a function that sends a message to the
   // agent as if you had typed it and pressed Enter.
   input?: MutableRefObject<((data: string) => void) | null>;
+  // scripts shows the workspace's script output instead of its agent.
+  scripts?: boolean;
 };
 
 // Terminal shows a workspace's agent terminal live, and sends keystrokes to it.
-export function Terminal({ workspaceId, session, onClose, input }: Props) {
+export function Terminal({ workspaceId, session, onClose, input, scripts }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -32,7 +34,7 @@ export function Terminal({ workspaceId, session, onClose, input }: Props) {
     term.open(el);
     fit.fit();
 
-    const end = connectTerminal(term, new WebSocket(terminalUrl(workspaceId), terminalProtocols()), () => onCloseRef.current?.());
+    const end = connectTerminal(term, new WebSocket(terminalUrl(workspaceId, window.location, scripts ? "scripts/terminal" : "terminal"), terminalProtocols()), () => onCloseRef.current?.());
     const observer = new ResizeObserver(() => fit.fit());
     observer.observe(el);
     let live = true;
@@ -51,7 +53,7 @@ export function Terminal({ workspaceId, session, onClose, input }: Props) {
       end();
       term.dispose();
     };
-  }, [workspaceId, session, input]);
+  }, [workspaceId, session, input, scripts]);
 
-  return <div className="terminal" ref={ref} aria-label="Agent terminal" />;
+  return <div className="terminal" ref={ref} aria-label={scripts ? "Script output" : "Agent terminal"} />;
 }

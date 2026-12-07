@@ -15,6 +15,8 @@ Creating a workspace:
 
 The repo needs at least one commit.
 
+If the repo has a setup script you trust, it runs once the worktree is ready. See [Scripts](Scripts).
+
 The new workspace page can start from an issue: **Start from an issue** lists the repo's open issues, and picking one fills in the task and the name. See [Pull requests: Issues](Pull-requests#issues) for how issues are read and why their text is marked as untrusted.
 
 ## States
@@ -36,7 +38,7 @@ The diff covers everything since the commit the workspace was created from: comm
 
 ## Archiving
 
-Archiving runs `git worktree remove` without `--force`, so it refuses while the worktree has uncommitted or untracked files. The branch is kept. A repository with workspaces cannot be removed from Tessaly.
+Archiving stops a running script first. It runs `git worktree remove` without `--force`, so it refuses while the worktree has uncommitted or untracked files. The branch is kept. A repository with workspaces cannot be removed from Tessaly.
 
 ## API
 
@@ -44,7 +46,7 @@ All routes need a signed-in session.
 
 | Method and path | Body | Reply |
 | --- | --- | --- |
-| `GET /api/v1/workspaces` | none | `200` with the list, newest first. Each running workspace also has `waiting`, see [Agents](Agents#waiting-for-you) |
+| `GET /api/v1/workspaces` | none | `200` with the list, newest first. Each running workspace also has `waiting`, see [Agents](Agents#waiting-for-you). A workspace that ran a script since tess started has `script`, see [Scripts](Scripts#api) |
 | `POST /api/v1/workspaces` | `{"repoId": 1, "name": "fix-login"}` | `201` with the workspace. `400` for a bad name or unknown repo, `409` if the branch or name exists |
 | `GET /api/v1/workspaces/{id}/diff` | none | `200` with `{"patch": "<unified diff>", "truncated": false}`. `409` if the workspace has no worktree |
 | `POST /api/v1/workspaces/{id}/archive` | none | `200` with the workspace. `409` if it has changes, an agent runs, or it is already archived |

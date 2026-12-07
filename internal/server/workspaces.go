@@ -34,6 +34,8 @@ type workspaceView struct {
 	Approval bool `json:"approval,omitempty"`
 	// Checks is the CI status of the workspace's pull request, if known.
 	Checks *checks.Summary `json:"checks,omitempty"`
+	// Script is the workspace's last script run since tess started.
+	Script *workspace.ScriptStatus `json:"script,omitempty"`
 }
 
 func (h workspaceHandlers) list(w http.ResponseWriter, r *http.Request) {
@@ -44,7 +46,7 @@ func (h workspaceHandlers) list(w http.ResponseWriter, r *http.Request) {
 	}
 	views := make([]workspaceView, len(list))
 	for i, ws := range list {
-		views[i] = workspaceView{Workspace: ws, Waiting: h.manager.Waiting(ws.ID), Approval: h.manager.Approval(ws.ID)}
+		views[i] = workspaceView{Workspace: ws, Waiting: h.manager.Waiting(ws.ID), Approval: h.manager.Approval(ws.ID), Script: h.manager.Script(ws.ID)}
 		if s, ok := h.checks.Get(ws.ID); ok {
 			views[i].Checks = &s
 		}

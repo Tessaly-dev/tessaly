@@ -120,3 +120,31 @@ func scanRepo(sc scanner) (Repo, error) {
 func isUniqueViolation(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed")
 }
+
+// ScriptsTrusted returns the hash of the scripts file you trust in repo
+// id, or "" if none.
+func (s *Store) ScriptsTrusted(ctx context.Context, id int64) (string, error) {
+	var hash string
+	err := s.db.QueryRowContext(ctx, "SELECT scripts_trusted FROM repos WHERE id = ?", id).Scan(&hash)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("read scripts trust: %w", err)
+	}
+	return hash, nil
+}
+
+// TrustScripts records hash as the scripts file you trust in repo id.
+func (s *Store) TrustScripts(ctx context.Context, id int64, hash string) error {
+	res, err := s.db.ExecContext(ctx, "UPDATE repos SET scripts_trusted = ? WHERE id = ?", hash, id)
+	if err != nil {
+		return fmt.Errorf("trust scripts: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return fmt.Errorf("trust scripts: %w", err)
+	} else if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}

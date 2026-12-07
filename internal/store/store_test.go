@@ -264,3 +264,27 @@ func TestUpdateCheckDefaultsOnAndPersists(t *testing.T) {
 		t.Fatalf("UpdateCheck() after on = %v, %v; want on", on, err)
 	}
 }
+
+func TestScriptsTrust(t *testing.T) {
+	s, _ := openTest(t)
+	ctx := t.Context()
+	r, err := s.AddRepo(ctx, "app", "/tmp/app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h, err := s.ScriptsTrusted(ctx, r.ID); err != nil || h != "" {
+		t.Fatalf("new repo trusts %q, %v", h, err)
+	}
+	if err := s.TrustScripts(ctx, r.ID, "abc"); err != nil {
+		t.Fatal(err)
+	}
+	if h, _ := s.ScriptsTrusted(ctx, r.ID); h != "abc" {
+		t.Fatalf("trusted %q, want abc", h)
+	}
+	if err := s.TrustScripts(ctx, 999, "abc"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing repo: %v", err)
+	}
+	if _, err := s.ScriptsTrusted(ctx, 999); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing repo: %v", err)
+	}
+}

@@ -4,6 +4,7 @@
 - [Your work](Your-work)
 - [Repositories](Repositories)
 - [Workspaces](Workspaces)
+- [Scripts](Scripts)
 - [Agents](Agents)
 - [Pull requests](Pull-requests)
 - [Linear](Linear)
