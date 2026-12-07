@@ -19,7 +19,7 @@ test("on a phone, settings sections sit in one row you swipe", async ({ page }) 
   await page.goto(`${daemon.url}/#token=${daemon.token}`);
   await go(page, "Settings");
   const sections = page.getByRole("navigation", { name: "Settings sections" }).getByRole("button");
-  await expect(sections).toHaveCount(4);
+  await expect(sections).toHaveCount(5);
   const tops = await sections.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
   expect(new Set(tops).size).toBe(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
