@@ -22,6 +22,7 @@ import { UpdateNotice } from "./Updates";
 import { updatesApi, type UpdateStatus, type UpdatesApi } from "./updatesApi";
 import { agentsApi, type AgentsApi } from "./agentsApi";
 import { pricesApi, type PricesApi } from "./pricesApi";
+import { openTarget, pushApi, type PushApi } from "./pushApi";
 import { CheckDot } from "./CheckDot";
 
 type HealthState =
@@ -42,6 +43,7 @@ type Props = {
   updates?: UpdatesApi;
   agents?: AgentsApi;
   prices?: PricesApi;
+  push?: PushApi;
 };
 
 const defaultAuth = authApi();
@@ -51,10 +53,11 @@ const defaultPasskeys = passkeyApi();
 const defaultUpdates = updatesApi();
 const defaultAgents = agentsApi();
 const defaultPrices = pricesApi();
+const defaultPush = pushApi();
 
 export function App({ load = fetchHealth, auth = defaultAuth, initialToken = null, repos = defaultRepos,
   workspaces = defaultWorkspaces, passkeys = defaultPasskeys, updates = defaultUpdates, agents = defaultAgents,
-  prices = defaultPrices,
+  prices = defaultPrices, push = defaultPush,
 }: Props) {
   const [health, setHealth] = useState<HealthState>({ kind: "loading" });
   const [authState, setAuthState] = useState<AuthState>("checking");
@@ -134,6 +137,7 @@ export function App({ load = fetchHealth, auth = defaultAuth, initialToken = nul
         updates={updates}
         agents={agents}
         prices={prices}
+        push={push}
         connected={health.kind === "ok"}
         status={status}
         onSignOut={() => signOut().catch(() => undefined)}
@@ -170,13 +174,14 @@ function isTyping(target: EventTarget | null): boolean {
 
 // SignedIn is the app: a menu at the side (at the bottom on a phone) and one
 // page at a time. The repository list stays mounted, so other pages have it.
-function SignedIn({ repos, workspaces, passkeys, updates, agents, prices, connected, status, onSignOut }: {
+function SignedIn({ repos, workspaces, passkeys, updates, agents, prices, push, connected, status, onSignOut }: {
   repos: ReposApi;
   workspaces: WorkspacesApi;
   passkeys: PasskeyApi;
   updates: UpdatesApi;
   agents: AgentsApi;
   prices: PricesApi;
+  push: PushApi;
   connected: boolean;
   status: string;
   onSignOut: () => void;
@@ -248,6 +253,27 @@ function SignedIn({ repos, workspaces, passkeys, updates, agents, prices, connec
     setWsTab(tab);
     setPage("workspace");
   };
+
+  // A click on a notification opens its workspace: through the address when
+  // it opens a new window, or a message from the service worker when a
+  // Tessaly window is already open.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const first = openTarget(params.get("workspace"));
+    if (first !== null) {
+      open(first, "agent");
+      window.history.replaceState(null, "", "/");
+    }
+    const sw = "serviceWorker" in navigator ? navigator.serviceWorker : null;
+    const onMessage = (e: MessageEvent) => {
+      const data: unknown = e.data;
+      if (typeof data !== "object" || data === null || (data as { type?: unknown }).type !== "tessaly:open") return;
+      const id = openTarget((data as { workspace?: unknown }).workspace);
+      if (id !== null) open(id, "agent");
+    };
+    sw?.addEventListener("message", onMessage);
+    return () => sw?.removeEventListener("message", onMessage);
+  }, []);
   function home(m: HomeMode) {
     setMode(m);
     remember("view", m);
@@ -276,6 +302,7 @@ function SignedIn({ repos, workspaces, passkeys, updates, agents, prices, connec
     { id: "board", group: "Go to", label: "Board", keys: ["G", "B"], run: () => home("board") },
     { id: "repos", group: "Go to", label: "Repositories", keys: ["G", "R"], run: () => setPage("repos") },
     { id: "s-agents", group: "Go to", label: "Settings: Agents", keys: ["G", "S"], run: () => settings("agents") },
+    { id: "s-notifications", group: "Go to", label: "Settings: Notifications", run: () => settings("notifications") },
     { id: "s-prices", group: "Go to", label: "Settings: Model prices", run: () => settings("prices") },
     { id: "s-signin", group: "Go to", label: "Settings: Sign-in and passkeys", run: () => settings("signin") },
     { id: "s-updates", group: "Go to", label: "Settings: Updates", run: () => settings("updates") },
@@ -426,6 +453,7 @@ function SignedIn({ repos, workspaces, passkeys, updates, agents, prices, connec
             agents={agents}
             prices={prices}
             passkeys={passkeys}
+            push={push}
             updates={updates}
             update={update}
             onUpdate={setUpdate}

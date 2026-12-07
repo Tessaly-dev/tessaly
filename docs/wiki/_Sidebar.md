@@ -8,6 +8,7 @@
 - [Pull requests](Pull-requests)
 - [Activity](Activity)
 - [Checkpoints](Checkpoints)
+- [Notifications](Notifications)
 - [Updates](Updates)
 - [Releasing](Releasing)
 - [Threat model](Threat-model)

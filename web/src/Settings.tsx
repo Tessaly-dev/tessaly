@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { AgentSettings } from "./AgentSettings";
+import { Notifications } from "./Notifications";
 import { Passkeys } from "./Passkeys";
 import { Prices } from "./Prices";
 import type { PricesApi } from "./pricesApi";
+import type { PushApi } from "./pushApi";
 import { UpdateSettings } from "./Updates";
 import type { AgentsApi } from "./agentsApi";
 import type { PasskeyApi } from "./passkey";
 import type { UpdateStatus, UpdatesApi } from "./updatesApi";
 
-export type Section = "agents" | "prices" | "signin" | "updates";
+export type Section = "agents" | "notifications" | "prices" | "signin" | "updates";
 
 const sections: { key: Section; label: string }[] = [
   { key: "agents", label: "Agents" },
+  { key: "notifications", label: "Notifications" },
   { key: "prices", label: "Model prices" },
   { key: "signin", label: "Sign-in and passkeys" },
   { key: "updates", label: "Updates" },
@@ -23,6 +26,7 @@ type Props = {
   agents: AgentsApi;
   prices: PricesApi;
   passkeys: PasskeyApi;
+  push: PushApi;
   updates: UpdatesApi;
   update: UpdateStatus | null;
   onUpdate: (s: UpdateStatus) => void;
@@ -36,6 +40,7 @@ export function Settings({
   agents,
   prices,
   passkeys,
+  push,
   updates,
   update,
   onUpdate,
@@ -63,6 +68,7 @@ export function Settings({
         </nav>
         <div className="settings-body">
           {section === "agents" && <AgentSettings api={agents} passkeys={passkeys} onChange={onAgentsChange} />}
+          {section === "notifications" && <Notifications api={push} />}
           {section === "prices" && <Prices api={prices} />}
           {section === "signin" && <Passkeys api={passkeys} />}
           {section === "updates" && <UpdateSettings api={updates} status={update} onChange={onUpdate} />}
