@@ -41,7 +41,7 @@ Every route needs a signed-in session.
 | Method and path | Body | Reply |
 | --- | --- | --- |
 | `GET /api/v1/push` | none | `200` with `{publicKey, browsers: [{id, label, createdAt}]}` |
-| `POST /api/v1/push/browsers` | `{endpoint, keys: {p256dh, auth}, label}` | `200` with the saved browser, `400` for an unknown push service or bad keys |
+| `POST /api/v1/push/browsers` | `{endpoint, keys: {p256dh, auth}, label}` | `200` with the saved browser, `400` for an unknown push service or bad keys, `409` when 20 browsers are subscribed already (the same endpoint can still renew) |
 | `DELETE /api/v1/push/browsers/{id}` | none | `204`, or `404` |
 | `POST /api/v1/push/test` | none | `200` with `{sent}`, or `502` when no browser took it |
 
