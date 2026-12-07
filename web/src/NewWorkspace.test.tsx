@@ -22,9 +22,9 @@ function fakeApi(fail?: string) {
   const api: WorkspacesApi = {
     list: async () => [],
     agents: async () => agents,
-    create: async (repoId, name) => {
+    create: async (repoId, name, base) => {
       if (fail) throw new Error(fail);
-      calls.push(`create ${repoId} ${name}`);
+      calls.push(`create ${repoId} ${name}${base ? ` from ${base}` : ""}`);
       return { id: 9, repoId, slug: name } as Workspace;
     },
     start: async (id, agent, prompt) => {
@@ -73,6 +73,45 @@ describe("NewWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create without starting" }));
     await vi.waitFor(() => expect(onCreated).toHaveBeenCalled());
     expect(calls).toEqual(["create 1 my-branch"]);
+  });
+
+  it("starts from a base branch you pick, and resets it for another repository", async () => {
+    const branches = vi.fn(async (repoId: number) =>
+      repoId === 1
+        ? { current: "main", branches: [{ name: "main" }, { name: "origin/release", remote: true }] }
+        : { current: "", branches: [{ name: "trunk" }] },
+    );
+    const { api, calls } = fakeApi();
+    const onCreated = vi.fn();
+    render(
+      <NewWorkspace
+        repos={repos}
+        agents={agents}
+        api={api}
+        onCreated={onCreated}
+        onCancel={vi.fn()}
+        onAddRepo={vi.fn()}
+        onSetUpAgents={vi.fn()}
+        branches={branches}
+      />,
+    );
+    const select = screen.getByLabelText("Base branch") as HTMLSelectElement;
+    await screen.findByRole("option", { name: "origin/release" });
+    expect(screen.getByRole("option", { name: "Current branch (main)" })).toBeTruthy();
+    fireEvent.change(select, { target: { value: "origin/release" } });
+    expect(screen.getByText("origin/release", { selector: "code" })).toBeTruthy();
+
+    // Another repository has other branches, so the choice starts over.
+    fireEvent.change(screen.getByLabelText("Repository"), { target: { value: "web" } });
+    await screen.findByRole("option", { name: "trunk" });
+    expect(select.value).toBe("");
+    expect(screen.getByRole("option", { name: "Current commit (HEAD)" })).toBeTruthy();
+    fireEvent.change(select, { target: { value: "trunk" } });
+
+    fireEvent.change(screen.getByLabelText("Workspace name"), { target: { value: "hotfix" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create without starting" }));
+    await vi.waitFor(() => expect(onCreated).toHaveBeenCalled());
+    expect(calls).toEqual(["create 2 hotfix from trunk"]);
   });
 
   it("asks for a task or a name", () => {

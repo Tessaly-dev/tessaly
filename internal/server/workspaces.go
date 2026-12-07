@@ -56,6 +56,9 @@ func (h workspaceHandlers) create(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		RepoID int64  `json:"repoId"`
 		Name   string `json:"name"`
+		// Base is the branch to start from, as GET .../branches lists
+		// it. Empty means the repo's HEAD.
+		Base string `json:"base"`
 	}
 	if !readJSON(w, r, &body) {
 		return
@@ -70,9 +73,9 @@ func (h workspaceHandlers) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ws, err := h.manager.Create(r.Context(), repo, body.Name)
+	ws, err := h.manager.CreateFrom(r.Context(), repo, body.Name, body.Base)
 	switch {
-	case errors.Is(err, workspace.ErrBadSlug):
+	case errors.Is(err, workspace.ErrBadSlug), errors.Is(err, workspace.ErrNoBase):
 		writeError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, workspace.ErrBranchExists):
 		writeError(w, http.StatusConflict, err.Error())

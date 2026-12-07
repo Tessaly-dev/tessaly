@@ -30,6 +30,16 @@ describe("workspacesApi", () => {
     });
   });
 
+  it("sends the base branch only when one is picked", async () => {
+    const fetcher = reply(201, { id: 1 });
+    await workspacesApi(fetcher).create(3, "fix", "origin/release");
+    expect(fetcher).toHaveBeenCalledWith("/api/v1/workspaces", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ repoId: 3, name: "fix", base: "origin/release" }),
+    });
+  });
+
   it("archives by id", async () => {
     const fetcher = reply(200, { id: 4, state: "archived" });
     await expect(workspacesApi(fetcher).archive(4)).resolves.toMatchObject({ state: "archived" });

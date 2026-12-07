@@ -130,6 +130,7 @@ func Handler(cfg Config) http.Handler {
 	api.HandleFunc("GET /api/v1/repos", repos.list)
 	api.HandleFunc("POST /api/v1/repos", repos.add)
 	api.HandleFunc("DELETE /api/v1/repos/{id}", repos.remove)
+	api.HandleFunc("GET /api/v1/repos/{id}/branches", repos.branches)
 	issues := issueHandlers{store: cfg.Store, tracker: cfg.Issues}
 	api.HandleFunc("GET /api/v1/repos/{id}/issues", issues.list)
 	api.HandleFunc("GET /api/v1/repos/{id}/issues/{ref}", issues.get)

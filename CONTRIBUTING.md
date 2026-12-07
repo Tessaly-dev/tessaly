@@ -62,7 +62,7 @@ Platform rules:
 | `internal/ptyx` | Runs a program under a pseudo-terminal, keeps its recent output and stops its process group |
 | `internal/server` | HTTP server, routes and security middleware |
 | `internal/store` | SQLite database (`tessaly.db`) and its migrations in `internal/store/migrations` |
-| `internal/workspace` | Workspace life cycle: branch, worktree and the state table in `state.go` |
+| `internal/workspace` | Workspace life cycle: branch (from `HEAD` or a picked base branch), worktree and the state table in `state.go` |
 | `internal/version` | Build version, set with `-ldflags` |
 | `web/` | React UI, embedded into the binary with `go:embed` from `web/dist` |
 | `scripts/` | `install.sh` for users, the `make setup` tool check, the file name case check, and their tests |

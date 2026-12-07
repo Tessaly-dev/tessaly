@@ -11,7 +11,7 @@ Tessaly uses the user's own `gh` sign-in and git credentials, through `internal/
 1. commits any uncommitted changes and new files with the title as the message, using your git name and email
 2. refuses if the branch has no commits since the workspace was created
 3. pushes `tess/<name>` to `origin` and sets it as the upstream, never with `--force`
-4. runs `gh pr create` to open a pull request into the repo's default branch, or uses the one already open for the branch
+4. runs `gh pr create` to open a pull request into the workspace's base branch (see [Workspaces: Base branch](Workspaces#base-branch)), or the repo's default branch when it has none, or uses the one already open for the branch
 
 Shipping is refused while an agent runs, and archiving is refused while a workspace ships. Shipping again on a workspace with an open pull request commits and pushes the new changes, which is how Push changes in the UI works.
 

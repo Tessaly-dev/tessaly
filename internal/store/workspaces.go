@@ -12,15 +12,19 @@ import (
 
 // Workspace is one task: one branch and one worktree in one repo.
 type Workspace struct {
-	ID        int64     `json:"id"`
-	RepoID    int64     `json:"repoId"`
-	Slug      string    `json:"slug"`
-	Branch    string    `json:"branch"`
-	Base      string    `json:"base"`
-	Path      string    `json:"path"`
-	State     string    `json:"state"`
-	Error     string    `json:"error,omitempty"`
-	CreatedAt time.Time `json:"createdAt"`
+	ID     int64  `json:"id"`
+	RepoID int64  `json:"repoId"`
+	Slug   string `json:"slug"`
+	Branch string `json:"branch"`
+	Base   string `json:"base"`
+	// BaseBranch is the branch on origin that the workspace's pull request
+	// goes into, set when you pick a base branch. Empty means the default
+	// branch.
+	BaseBranch string    `json:"baseBranch,omitempty"`
+	Path       string    `json:"path"`
+	State      string    `json:"state"`
+	Error      string    `json:"error,omitempty"`
+	CreatedAt  time.Time `json:"createdAt"`
 	// Agent names the agent that last ran here, if any.
 	Agent string `json:"agent,omitempty"`
 	// ExitCode is how the last agent run ended. It is nil while one runs or
@@ -36,15 +40,15 @@ type Workspace struct {
 	Chat bool `json:"chat,omitempty"`
 }
 
-const workspaceCols = "id, repo_id, slug, branch, base, path, state, error, created_at, agent, exit_code, ended, pr_url, chat"
+const workspaceCols = "id, repo_id, slug, branch, base, path, state, error, created_at, agent, exit_code, ended, pr_url, chat, base_branch"
 
 // AddWorkspace stores w and sets its ID and CreatedAt. It returns ErrExists
 // if the repo already has a workspace with that slug, or the path is taken.
 func (s *Store) AddWorkspace(ctx context.Context, w *Workspace) error {
 	w.CreatedAt = time.Now().UTC().Truncate(time.Second)
 	res, err := s.db.ExecContext(ctx,
-		"INSERT INTO workspaces (repo_id, slug, branch, base, path, state, error, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-		w.RepoID, w.Slug, w.Branch, w.Base, w.Path, w.State, w.Error, w.CreatedAt.Format(time.RFC3339))
+		"INSERT INTO workspaces (repo_id, slug, branch, base, base_branch, path, state, error, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		w.RepoID, w.Slug, w.Branch, w.Base, w.BaseBranch, w.Path, w.State, w.Error, w.CreatedAt.Format(time.RFC3339))
 	if err != nil {
 		if isUniqueViolation(err) {
 			return ErrExists
@@ -140,7 +144,7 @@ func scanWorkspace(sc scanner) (Workspace, error) {
 	var w Workspace
 	var created string
 	var exit sql.NullInt64
-	if err := sc.Scan(&w.ID, &w.RepoID, &w.Slug, &w.Branch, &w.Base, &w.Path, &w.State, &w.Error, &created, &w.Agent, &exit, &w.Ended, &w.PRURL, &w.Chat); err != nil {
+	if err := sc.Scan(&w.ID, &w.RepoID, &w.Slug, &w.Branch, &w.Base, &w.Path, &w.State, &w.Error, &created, &w.Agent, &exit, &w.Ended, &w.PRURL, &w.Chat, &w.BaseBranch); err != nil {
 		return Workspace{}, err
 	}
 	if exit.Valid {

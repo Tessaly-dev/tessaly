@@ -137,6 +137,43 @@ func TestCreateAndArchive(t *testing.T) {
 	}
 }
 
+func TestCreateFromBranch(t *testing.T) {
+	ctx := context.Background()
+	m, repo := setup(t)
+	head := strings.TrimSpace(git(t, repo.Path, "rev-parse", "HEAD"))
+	git(t, repo.Path, "switch", "-q", "-c", "release")
+	git(t, repo.Path, "commit", "-q", "--allow-empty", "-m", "release")
+	release := strings.TrimSpace(git(t, repo.Path, "rev-parse", "HEAD"))
+	git(t, repo.Path, "switch", "-q", "-")
+
+	ws, err := m.CreateFrom(ctx, repo, "fix", "release")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ws.Base != release || ws.BaseBranch != "release" {
+		t.Errorf("base = %q from %q, want %q from release", ws.Base, ws.BaseBranch, release)
+	}
+	if got := strings.TrimSpace(git(t, ws.Path, "rev-parse", "HEAD")); got != release {
+		t.Errorf("worktree HEAD = %q, want %q", got, release)
+	}
+	stored, err := m.store.Workspace(ctx, ws.ID)
+	if err != nil || stored.BaseBranch != "release" {
+		t.Errorf("stored base branch = %q, %v", stored.BaseBranch, err)
+	}
+
+	// No base means HEAD and the default branch, as before.
+	ws, err = m.CreateFrom(ctx, repo, "plain", "")
+	if err != nil || ws.Base != head || ws.BaseBranch != "" {
+		t.Errorf("plain = %+v, %v; want base %q", ws, err, head)
+	}
+
+	for _, bad := range []string{"nope", "HEAD~1", "--orphan"} {
+		if _, err := m.CreateFrom(ctx, repo, "bad", bad); !errors.Is(err, ErrNoBase) {
+			t.Errorf("CreateFrom(%q) err = %v, want ErrNoBase", bad, err)
+		}
+	}
+}
+
 func TestCreateRefuses(t *testing.T) {
 	ctx := context.Background()
 	m, repo := setup(t)

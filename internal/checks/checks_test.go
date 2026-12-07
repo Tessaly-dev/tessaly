@@ -23,7 +23,7 @@ type fakeForge struct {
 	asked  []string
 }
 
-func (f *fakeForge) OpenChange(context.Context, string, string, string, string) (string, error) {
+func (f *fakeForge) OpenChange(context.Context, string, string, string, string, string) (string, error) {
 	return "", errors.New("not used")
 }
 
