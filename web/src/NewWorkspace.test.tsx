@@ -137,6 +137,7 @@ describe("NewWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Start from a pull request" }));
     fireEvent.click(await screen.findByRole("button", { name: /#4 From a fork/ }));
     expect(screen.getByText(/comes from a fork/)).toBeTruthy();
+    expect(screen.getByText(/setup does not run on its own/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
     expect(screen.getByLabelText("Base branch")).toBeTruthy();
 

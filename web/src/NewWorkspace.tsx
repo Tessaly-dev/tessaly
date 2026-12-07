@@ -274,7 +274,7 @@ export function NewWorkspace({ repos, agents, api, onCreated, onCancel, onAddRep
                 </p>
                 <span className="hint">
                   {pull.fork
-                    ? "This pull request comes from a fork, so Ship opens a new pull request with your changes."
+                    ? "This pull request comes from a fork, so someone outside the repository wrote its code. Review it before an agent or script runs it: setup does not run on its own here. Ship opens a new pull request with your changes."
                     : <>Ship pushes to its branch <code>{pull.headBranch}</code>, so the same pull request updates.</>}
                 </span>
               </div>

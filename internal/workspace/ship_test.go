@@ -10,8 +10,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tessaly-dev/tessaly/internal/events"
 	"github.com/tessaly-dev/tessaly/internal/forge"
 	"github.com/tessaly-dev/tessaly/internal/gitx"
+	"github.com/tessaly-dev/tessaly/internal/scripts"
 	"github.com/tessaly-dev/tessaly/internal/store"
 )
 
@@ -273,5 +275,47 @@ func TestCreateFromChangeRefuses(t *testing.T) {
 	moved.HeadSHA = strings.Repeat("b", 40)
 	if _, err := m.CreateFromChange(ctx, repo, "b", moved); !errors.Is(err, ErrFetch) {
 		t.Errorf("moved head: err = %v", err)
+	}
+}
+
+// A fork's code was written outside the repo, so trusted setup must not run
+// on it by itself. A pull request from the repo's own branch runs setup.
+func TestSetupSkipsForkPullRequests(t *testing.T) {
+	for _, fork := range []bool{false, true} {
+		ctx := context.Background()
+		m, repo, _, ch := prSetup(t, fork)
+		m.Events = events.New(m.store)
+		writeScripts(t, m, repo, scripts.Scripts{Setup: "touch ran"}, true)
+		ws, err := m.CreateFromChange(ctx, repo, "pr-3", ch)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !fork {
+			if code := waitScript(t, m, ws.ID); code != 0 {
+				t.Fatalf("setup exited with %d", code)
+			}
+			continue
+		}
+		if m.Script(ws.ID) != nil {
+			t.Fatal("setup ran on a fork's code")
+		}
+		log, err := m.store.ActivityLog(ctx, ws.ID, 0, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, a := range log {
+			found = found || strings.Contains(a.Summary, ErrForkSetup.Error())
+		}
+		if !found {
+			t.Errorf("activity = %+v, want a note that setup did not run", log)
+		}
+		// Running it by hand still works once you have looked.
+		if err := m.RunScript(ctx, repo, ws, "setup"); err != nil {
+			t.Fatal(err)
+		}
+		if code := waitScript(t, m, ws.ID); code != 0 {
+			t.Fatalf("setup by hand exited with %d", code)
+		}
 	}
 }

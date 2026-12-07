@@ -71,15 +71,22 @@ func (m *Manager) LoadScripts(ctx context.Context, repo store.Repo) (scripts.Fil
 	return f, hash == f.Hash, nil
 }
 
+// ErrForkSetup says why setup did not run in a workspace made from a fork.
+var ErrForkSetup = errors.New("this code comes from a fork, so review it first, then run setup from the Scripts tab")
+
 // autoSetup runs the setup script in a new workspace when the repo has one
 // you trust. Problems go to the activity log: the workspace is made either
-// way.
-func (m *Manager) autoSetup(ctx context.Context, repo store.Repo, ws store.Workspace) {
+// way. Code from a fork is written by someone outside the repo, and setup
+// often runs its code (such as install scripts), so it never runs there on
+// its own.
+func (m *Manager) autoSetup(ctx context.Context, repo store.Repo, ws store.Workspace, fork bool) {
 	f, trusted, err := m.LoadScripts(ctx, repo)
 	if errors.Is(err, scripts.ErrNone) || (err == nil && (!trusted || f.Setup == "")) {
 		return
 	}
-	if err == nil {
+	if err == nil && fork {
+		err = ErrForkSetup
+	} else if err == nil {
 		err = m.RunScript(ctx, repo, ws, "setup")
 	}
 	if err != nil {
