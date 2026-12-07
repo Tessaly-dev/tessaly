@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useState, type FormEvent } from "react";
+import { IssuePicker } from "./IssuePicker";
+import { issuesApi, type IssueDetail, type IssuesApi } from "./issuesApi";
 import type { Repo } from "./reposApi";
 import { pick, remember } from "./remember";
 import { nameFromTask, slugify, type Agent, type WorkspacesApi } from "./workspaces";
@@ -13,22 +15,40 @@ type Props = {
   onCancel: () => void;
   onAddRepo: () => void;
   onSetUpAgents: () => void;
+  issues?: IssuesApi;
 };
 
 // NewWorkspace creates a workspace from a task, and starts its agent on it.
 // The name and branch come from the task, and can be changed under More
 // options. The repository and agent default to the ones used last.
-export function NewWorkspace({ repos, agents, api, onCreated, onCancel, onAddRepo, onSetUpAgents }: Props) {
+export function NewWorkspace({ repos, agents, api, onCreated, onCancel, onAddRepo, onSetUpAgents, issues = defaultIssues }: Props) {
   const [task, setTask] = useState("");
   const [repoName, setRepoName] = useState("");
   const [agentName, setAgentName] = useState("");
   const [name, setName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [issue, setIssue] = useState<IssueDetail | null>(null);
 
   const repo = repos.find((r) => r.name === repoName) ?? pick(repos, "repo");
   const agent = agents.find((a) => a.name === agentName) ?? pick(agents, "agent");
   const slug = slugify(name ?? nameFromTask(task));
+
+  // pickIssue fills in the task from an issue and names the workspace after
+  // it, such as "12-fix-login".
+  function pickIssue(is: IssueDetail) {
+    setIssue(is);
+    setTask(is.prompt);
+    setName(slugify(`${is.ref} ${is.title.split(/\s+/).slice(0, 4).join(" ")}`));
+    setPicking(false);
+  }
+
+  function clearIssue() {
+    setIssue(null);
+    setTask("");
+    setName(null);
+  }
 
   async function create(start: boolean) {
     if (!repo) return;
@@ -86,6 +106,26 @@ export function NewWorkspace({ repos, agents, api, onCreated, onCancel, onAddRep
               <span className="hint" id="new-task-hint">
                 This is the agent's first prompt. You can talk to it more once it starts.
               </span>
+              {issue ? (
+                <p className="issue-chip">
+                  From issue{" "}
+                  <a href={issue.url} target="_blank" rel="noreferrer noopener">
+                    {issue.label}
+                  </a>{" "}
+                  {issue.title}{" "}
+                  <button type="button" className="link" onClick={clearIssue}>
+                    Clear
+                  </button>
+                </p>
+              ) : (
+                !picking &&
+                repo && (
+                  <button type="button" className="link start-issue" onClick={() => setPicking(true)}>
+                    Start from an issue
+                  </button>
+                )
+              )}
+              {picking && repo && <IssuePicker repoId={repo.id} api={issues} onPick={pickIssue} onClose={() => setPicking(false)} />}
               <textarea
                 id="new-task"
                 aria-describedby="new-task-hint"
@@ -102,7 +142,13 @@ export function NewWorkspace({ repos, agents, api, onCreated, onCancel, onAddRep
             </span>
             <label className="step-body">
               <span className="step-label">Repository</span>
-              <select value={repo?.name} onChange={(e) => setRepoName(e.target.value)}>
+              <select
+                value={repo?.name}
+                onChange={(e) => {
+                  setRepoName(e.target.value);
+                  setPicking(false);
+                }}
+              >
                 {repos.map((r) => (
                   <option key={r.id} value={r.name}>
                     {r.name}
@@ -180,3 +226,5 @@ export function NewWorkspace({ repos, agents, api, onCreated, onCancel, onAddRep
     </div>
   );
 }
+
+const defaultIssues = issuesApi();

@@ -268,6 +268,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		Workspaces: workspaces,
 		Agents:     settings.Agents,
 		Forge:      host,
+		Issues:     host,
 		Checks:     watcher,
 		Updates:    newer,
 
