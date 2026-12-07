@@ -481,6 +481,9 @@ kbd {
 /* Pages: a bar with the title and actions, then the page itself. */
 .page {
   display: grid;
+  /* minmax(0, 1fr) lets wide parts, such as the board and the prices
+     table, scroll in their own box instead of widening the page. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   padding-bottom: 40px;
 }
@@ -1937,6 +1940,7 @@ div.tool,
 .page.narrow > div > section,
 .settings-body > section {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 
@@ -1950,6 +1954,8 @@ div.tool,
 
 /* Model prices: a table that scrolls sideways on a phone. */
 .prices-wrap {
+  /* relative keeps the hidden "Actions" header inside the scroll box. */
+  position: relative;
   overflow-x: auto;
   background: var(--surface);
   border: 1px solid var(--line);
@@ -2051,7 +2057,8 @@ div.tool,
   .brand,
   .side-foot,
   .search-btn,
-  .side-list,
+  /* .menu.side-list, so it wins over ".menu { display: contents }". */
+  .menu.side-list,
   .new-btn kbd {
     display: none;
   }
