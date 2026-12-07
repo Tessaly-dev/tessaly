@@ -94,18 +94,27 @@ describe("NewWorkspace", () => {
   });
 });
 
+const off = { enabled: false, team: "", hasKey: false };
+const noLinear = {
+  linear: async () => off,
+  setLinear: async () => off,
+  setLinearKey: async () => off,
+  removeLinearKey: async () => off,
+};
+
 describe("NewWorkspace issues", () => {
   it("fills the task and name from an issue, and starts the agent with the issue prompt", async () => {
     remember("repo", "web");
     const { api, calls } = fakeApi();
     const asked: string[] = [];
     const issues: IssuesApi = {
-      list: async (repoId, q) => {
-        asked.push(`list ${repoId} ${q}`);
+      ...noLinear,
+      list: async (source, repoId, q) => {
+        asked.push(`list ${source} ${repoId} ${q}`);
         return [{ ref: "12", label: "#12", title: "Fix the login loop now please", url: "https://github.com/a/b/issues/12" }];
       },
-      get: async (repoId, ref) => {
-        asked.push(`get ${repoId} ${ref}`);
+      get: async (source, repoId, ref) => {
+        asked.push(`get ${source} ${repoId} ${ref}`);
         return { ref, label: "#12", title: "Fix the login loop now please", url: "https://github.com/a/b/issues/12", prompt: "PROMPT" };
       },
     };
@@ -116,11 +125,12 @@ describe("NewWorkspace issues", () => {
     fireEvent.click(screen.getByRole("button", { name: "Start from an issue" }));
     fireEvent.change(await screen.findByLabelText("Search issues"), { target: { value: "login" } });
     fireEvent.keyDown(screen.getByLabelText("Search issues"), { key: "Enter" });
-    await waitFor(() => expect(asked).toContain("list 2 login"));
+    await waitFor(() => expect(asked).toContain("list github 2 login"));
     fireEvent.click(await screen.findByRole("button", { name: /#12 Fix the login loop/ }));
 
     await waitFor(() => expect((screen.getByLabelText("What should the agent do?") as HTMLTextAreaElement).value).toBe("PROMPT"));
-    expect(asked).toEqual(["list 2 ", "list 2 login", "get 2 12"]);
+    expect(asked).toEqual(["list github 2 ", "list github 2 login", "get github 2 12"]);
+    expect(screen.queryByRole("radiogroup", { name: "Issues from" })).toBeNull();
     expect(screen.getByRole("link", { name: "#12" }).getAttribute("href")).toBe("https://github.com/a/b/issues/12");
     expect((screen.getByLabelText("Workspace name") as HTMLInputElement).value).toBe("12-fix-the-login-loop");
 
@@ -131,6 +141,7 @@ describe("NewWorkspace issues", () => {
   it("shows why issues cannot be listed, and clears an issue", async () => {
     const { api } = fakeApi();
     const issues: IssuesApi = {
+      ...noLinear,
       list: async () => Promise.reject(new Error("only GitHub repos are supported for now")),
       get: async () => Promise.reject(new Error("unused")),
     };
@@ -141,5 +152,34 @@ describe("NewWorkspace issues", () => {
     expect(await screen.findByRole("alert")).toHaveProperty("textContent", "only GitHub repos are supported for now");
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("group", { name: "Open issues" })).toBeNull();
+  });
+});
+
+describe("NewWorkspace Linear issues", () => {
+  it("offers Linear when its extension is on and has a key", async () => {
+    const { api } = fakeApi();
+    const asked: string[] = [];
+    const on = { enabled: true, team: "", hasKey: true };
+    const issues: IssuesApi = {
+      ...noLinear,
+      linear: async () => on,
+      list: async (source) => {
+        asked.push(`list ${source}`);
+        return source === "linear" ? [{ ref: "ENG-7", label: "ENG-7", title: "Add dark mode", url: "https://linear.app/a/issue/ENG-7" }] : [];
+      },
+      get: async (source, _repoId, ref) => {
+        asked.push(`get ${source} ${ref}`);
+        return { ref, label: ref, title: "Add dark mode", url: "https://linear.app/a/issue/ENG-7", prompt: "LINEAR PROMPT" };
+      },
+    };
+    render(
+      <NewWorkspace repos={repos} agents={agents} api={api} issues={issues} onCreated={vi.fn()} onCancel={vi.fn()} onAddRepo={vi.fn()} onSetUpAgents={vi.fn()} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Start from an issue" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "Linear" }));
+    fireEvent.click(await screen.findByRole("button", { name: /ENG-7 Add dark mode/ }));
+    await waitFor(() => expect((screen.getByLabelText("What should the agent do?") as HTMLTextAreaElement).value).toBe("LINEAR PROMPT"));
+    expect(asked).toEqual(["list github", "list linear", "get linear ENG-7"]);
+    expect((screen.getByLabelText("Workspace name") as HTMLInputElement).value).toBe("eng-7-add-dark-mode");
   });
 });

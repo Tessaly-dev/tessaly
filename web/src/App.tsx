@@ -23,6 +23,7 @@ import { updatesApi, type UpdateStatus, type UpdatesApi } from "./updatesApi";
 import { agentsApi, type AgentsApi } from "./agentsApi";
 import { pricesApi, type PricesApi } from "./pricesApi";
 import { openTarget, pushApi, type PushApi } from "./pushApi";
+import { issuesApi, type IssuesApi } from "./issuesApi";
 import { CheckDot } from "./CheckDot";
 
 type HealthState =
@@ -44,6 +45,7 @@ type Props = {
   agents?: AgentsApi;
   prices?: PricesApi;
   push?: PushApi;
+  issues?: IssuesApi;
 };
 
 const defaultAuth = authApi();
@@ -54,10 +56,11 @@ const defaultUpdates = updatesApi();
 const defaultAgents = agentsApi();
 const defaultPrices = pricesApi();
 const defaultPush = pushApi();
+const defaultIssues = issuesApi();
 
 export function App({ load = fetchHealth, auth = defaultAuth, initialToken = null, repos = defaultRepos,
   workspaces = defaultWorkspaces, passkeys = defaultPasskeys, updates = defaultUpdates, agents = defaultAgents,
-  prices = defaultPrices, push = defaultPush,
+  prices = defaultPrices, push = defaultPush, issues = defaultIssues,
 }: Props) {
   const [health, setHealth] = useState<HealthState>({ kind: "loading" });
   const [authState, setAuthState] = useState<AuthState>("checking");
@@ -138,6 +141,7 @@ export function App({ load = fetchHealth, auth = defaultAuth, initialToken = nul
         agents={agents}
         prices={prices}
         push={push}
+        issues={issues}
         connected={health.kind === "ok"}
         status={status}
         onSignOut={() => signOut().catch(() => undefined)}
@@ -174,7 +178,7 @@ function isTyping(target: EventTarget | null): boolean {
 
 // SignedIn is the app: a menu at the side (at the bottom on a phone) and one
 // page at a time. The repository list stays mounted, so other pages have it.
-function SignedIn({ repos, workspaces, passkeys, updates, agents, prices, push, connected, status, onSignOut }: {
+function SignedIn({ repos, workspaces, passkeys, updates, agents, prices, push, issues, connected, status, onSignOut }: {
   repos: ReposApi;
   workspaces: WorkspacesApi;
   passkeys: PasskeyApi;
@@ -182,6 +186,7 @@ function SignedIn({ repos, workspaces, passkeys, updates, agents, prices, push, 
   agents: AgentsApi;
   prices: PricesApi;
   push: PushApi;
+  issues: IssuesApi;
   connected: boolean;
   status: string;
   onSignOut: () => void;
@@ -302,6 +307,7 @@ function SignedIn({ repos, workspaces, passkeys, updates, agents, prices, push, 
     { id: "board", group: "Go to", label: "Board", keys: ["G", "B"], run: () => home("board") },
     { id: "repos", group: "Go to", label: "Repositories", keys: ["G", "R"], run: () => setPage("repos") },
     { id: "s-agents", group: "Go to", label: "Settings: Agents", keys: ["G", "S"], run: () => settings("agents") },
+    { id: "s-extensions", group: "Go to", label: "Settings: Extensions", run: () => settings("extensions") },
     { id: "s-notifications", group: "Go to", label: "Settings: Notifications", run: () => settings("notifications") },
     { id: "s-prices", group: "Go to", label: "Settings: Model prices", run: () => settings("prices") },
     { id: "s-signin", group: "Go to", label: "Settings: Sign-in and passkeys", run: () => settings("signin") },
@@ -441,6 +447,7 @@ function SignedIn({ repos, workspaces, passkeys, updates, agents, prices, push, 
             onCancel={() => setPage("home")}
             onAddRepo={() => setPage("repos")}
             onSetUpAgents={() => settings("agents")}
+            issues={issues}
           />
         )}
         <div hidden={page !== "repos"}>
@@ -451,6 +458,7 @@ function SignedIn({ repos, workspaces, passkeys, updates, agents, prices, push, 
             section={section}
             onSection={setSection}
             agents={agents}
+            issues={issues}
             prices={prices}
             passkeys={passkeys}
             push={push}

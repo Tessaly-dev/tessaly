@@ -6,6 +6,7 @@
 - [Workspaces](Workspaces)
 - [Agents](Agents)
 - [Pull requests](Pull-requests)
+- [Linear](Linear)
 - [Activity](Activity)
 - [Checkpoints](Checkpoints)
 - [Notifications](Notifications)

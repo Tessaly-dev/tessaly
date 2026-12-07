@@ -481,6 +481,9 @@ kbd {
 /* Pages: a bar with the title and actions, then the page itself. */
 .page {
   display: grid;
+  /* minmax(0, 1fr) lets wide parts, such as the board and the prices
+     table, scroll in their own box instead of widening the page. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   padding-bottom: 40px;
 }
@@ -1134,6 +1137,27 @@ kbd {
 .issue-search input {
   flex: 1 1 12rem;
   min-width: 0;
+}
+
+.ext {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.ext h3 {
+  margin: 0;
+}
+
+.ext-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.ext-row label {
+  flex: 1 1 14rem;
 }
 
 .issue-list {
@@ -1916,6 +1940,7 @@ div.tool,
 .page.narrow > div > section,
 .settings-body > section {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 
@@ -1929,6 +1954,8 @@ div.tool,
 
 /* Model prices: a table that scrolls sideways on a phone. */
 .prices-wrap {
+  /* relative keeps the hidden "Actions" header inside the scroll box. */
+  position: relative;
   overflow-x: auto;
   background: var(--surface);
   border: 1px solid var(--line);
@@ -2012,6 +2039,27 @@ div.tool,
 
 /* Phone: the menu moves to the bottom, pages take the full width. */
 @media (max-width: 48rem) {
+  /* Touch sizes: 16px text stops iPhone Safari zooming in on a text
+     box, and 44px is the smallest comfortable tap target. */
+  input:not([type="checkbox"], [type="radio"]),
+  textarea,
+  select,
+  .palette > input[aria-label] {
+    font-size: 16px;
+  }
+
+  button:not(.link),
+  select,
+  input:not([type="checkbox"], [type="radio"]) {
+    min-height: 44px;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    width: 20px;
+    height: 20px;
+  }
+
   .shell {
     flex-direction: column;
   }
@@ -2030,7 +2078,8 @@ div.tool,
   .brand,
   .side-foot,
   .search-btn,
-  .side-list,
+  /* .menu.side-list, so it wins over ".menu { display: contents }". */
+  .menu.side-list,
   .new-btn kbd {
     display: none;
   }
@@ -2101,9 +2150,17 @@ div.tool,
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* Settings sections: one row you swipe, not two wrapped lines. */
   .subnav {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .subnav button {
+    flex: none;
+    white-space: nowrap;
   }
 
   .row {
@@ -2130,6 +2187,79 @@ div.tool,
 
   .chat-stream {
     height: 24rem;
+  }
+
+  /* Workspace: one short bar with Home, the status and the actions. The
+     title below already names the workspace and the Details card names
+     the repository, so the rest of the breadcrumb is hidden. */
+  .workspace .page-head {
+    flex-wrap: nowrap;
+  }
+
+  .workspace .crumbs {
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+
+  .workspace .crumbs > :not(.link, .chip) {
+    display: none;
+  }
+
+  .workspace .crumbs .link::before {
+    content: "\2039  ";
+  }
+
+  .workspace .actions {
+    flex-wrap: nowrap;
+  }
+
+  .ws-title {
+    margin-top: 0;
+  }
+
+  .ws-title h1 {
+    font-size: 19px;
+  }
+
+  /* The message box stays in view above the bottom menu while you read
+     the agent's output. Keyboard hints mean nothing on a touch screen. */
+  /* clip, unlike hidden, keeps the rounded corners without stopping the
+     message box from sticking. */
+  .agent {
+    overflow: clip;
+  }
+
+  .agent,
+  .chat,
+  .composer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .composer {
+    position: sticky;
+    bottom: calc(66px + env(safe-area-inset-bottom));
+    z-index: 2;
+    background: var(--surface);
+  }
+
+  .composer .hint {
+    display: none;
+  }
+
+  /* Model and Mode share one line. */
+  .chat-pickers {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .chat-pickers label {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .chat-pickers select {
+    flex: 1;
+    min-width: 0;
   }
 
   .more {
@@ -2363,5 +2493,14 @@ div.tool,
   .timeline .event {
     grid-template-columns: 1fr;
     gap: 0.1rem;
+  }
+}
+
+/* Touch screens have no keyboard to press, so the command bar hides its
+   key hints. */
+@media (hover: none) and (pointer: coarse) {
+  .palette kbd,
+  .palette-foot {
+    display: none;
   }
 }

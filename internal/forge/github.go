@@ -246,7 +246,7 @@ func (g GitHub) Issues(ctx context.Context, dir, query string) ([]Issue, error) 
 		if len(list) == maxIssues {
 			break
 		}
-		if is, err := cleanIssue(r.issue(), false); err == nil {
+		if is, err := CleanIssue(r.issue(), false); err == nil {
 			list = append(list, is)
 		}
 	}
@@ -267,5 +267,5 @@ func (g GitHub) Issue(ctx context.Context, dir, ref string) (Issue, error) {
 	if err := json.Unmarshal([]byte(out), &raw); err != nil {
 		return Issue{}, fmt.Errorf("gh issue view: bad output: %w", err)
 	}
-	return cleanIssue(raw.issue(), true)
+	return CleanIssue(raw.issue(), true)
 }

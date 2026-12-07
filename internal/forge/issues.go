@@ -63,9 +63,9 @@ func clip(s string, n int) string {
 	return s[:n]
 }
 
-// cleanIssue caps the issue's text and drops a URL that is not https, so
+// CleanIssue caps the issue's text and drops a URL that is not https, so
 // the UI can link to it safely.
-func cleanIssue(is Issue, withBody bool) (Issue, error) {
+func CleanIssue(is Issue, withBody bool) (Issue, error) {
 	u, err := checkURL(is.URL)
 	if err != nil {
 		return Issue{}, fmt.Errorf("issue %s has no https URL", is.Label)

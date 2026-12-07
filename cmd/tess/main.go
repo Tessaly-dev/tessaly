@@ -27,8 +27,10 @@ import (
 	"github.com/tessaly-dev/tessaly/internal/events"
 	"github.com/tessaly-dev/tessaly/internal/forge"
 	"github.com/tessaly-dev/tessaly/internal/hooks"
+	"github.com/tessaly-dev/tessaly/internal/linear"
 	"github.com/tessaly-dev/tessaly/internal/prices"
 	"github.com/tessaly-dev/tessaly/internal/push"
+	"github.com/tessaly-dev/tessaly/internal/secret"
 	"github.com/tessaly-dev/tessaly/internal/server"
 	"github.com/tessaly-dev/tessaly/internal/store"
 	"github.com/tessaly-dev/tessaly/internal/updates"
@@ -270,6 +272,13 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	notifier := push.New(db, bus, pushSubject(public), pushService)
 	go notifier.Run(ctx)
 
+	linearURL, err := linear.URLFromEnv()
+	if err != nil {
+		fmt.Fprintf(stderr, "tess serve: %v\n", err)
+		return 1
+	}
+	secrets := secret.Local{Dir: filepath.Join(home, "secrets"), NoKeychain: os.Getenv(secret.KeychainEnv) == "off"}
+
 	cfg := server.Config{
 		Port:       *port,
 		PublicURL:  public,
@@ -281,6 +290,8 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		Agents:     settings.Agents,
 		Forge:      host,
 		Issues:     host,
+		Secrets:    secrets,
+		LinearURL:  linearURL,
 		Checks:     watcher,
 		Updates:    newer,
 		Push:       notifier,

@@ -49,14 +49,14 @@ func TestIssueBadRef(t *testing.T) {
 }
 
 func TestCleanIssueCaps(t *testing.T) {
-	is, err := cleanIssue(Issue{Label: "#1", URL: "https://x.test/1", Title: strings.Repeat("é", 400), Body: strings.Repeat("a", maxIssueBody+10) + "\x00"}, true)
+	is, err := CleanIssue(Issue{Label: "#1", URL: "https://x.test/1", Title: strings.Repeat("é", 400), Body: strings.Repeat("a", maxIssueBody+10) + "\x00"}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(is.Title) > maxTitle || len(is.Body) != maxIssueBody || !strings.HasSuffix(is.Title, "é") {
 		t.Errorf("title %d bytes, body %d bytes", len(is.Title), len(is.Body))
 	}
-	if _, err := cleanIssue(Issue{URL: "http://x.test/1"}, false); err == nil {
+	if _, err := CleanIssue(Issue{URL: "http://x.test/1"}, false); err == nil {
 		t.Error("http URL accepted")
 	}
 }

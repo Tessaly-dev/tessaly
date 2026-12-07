@@ -26,8 +26,10 @@ import (
 	"github.com/tessaly-dev/tessaly/internal/checks"
 	"github.com/tessaly-dev/tessaly/internal/config"
 	"github.com/tessaly-dev/tessaly/internal/forge"
+	"github.com/tessaly-dev/tessaly/internal/linear"
 	"github.com/tessaly-dev/tessaly/internal/prices"
 	"github.com/tessaly-dev/tessaly/internal/push"
+	"github.com/tessaly-dev/tessaly/internal/secret"
 	"github.com/tessaly-dev/tessaly/internal/store"
 	"github.com/tessaly-dev/tessaly/internal/updates"
 	"github.com/tessaly-dev/tessaly/internal/version"
@@ -88,6 +90,10 @@ type Config struct {
 	Forge forge.CodeHost
 	// Issues reads issues to start workspaces from.
 	Issues forge.Tracker
+	// Secrets keeps API keys, such as Linear's.
+	Secrets secret.Store
+	// LinearURL is the URL of Linear's API, empty for the real one.
+	LinearURL string
 	// Checks keeps the status of pull requests.
 	Checks *checks.Watcher
 	// Updates looks for new Tessaly releases.
@@ -130,6 +136,16 @@ func Handler(cfg Config) http.Handler {
 	issues := issueHandlers{store: cfg.Store, tracker: cfg.Issues}
 	api.HandleFunc("GET /api/v1/repos/{id}/issues", issues.list)
 	api.HandleFunc("GET /api/v1/repos/{id}/issues/{ref}", issues.get)
+	lin := linearHandlers{store: cfg.Store, keys: cfg.Secrets, client: linear.Client{URL: cfg.LinearURL}}
+	api.HandleFunc("GET /api/v1/extensions/linear", lin.get)
+	// The key lets Tessaly read your Linear issues, so changing the
+	// extension or its key needs a fresh passkey check once a passkey
+	// exists.
+	api.Handle("PUT /api/v1/extensions/linear", cfg.Auth.RequireFreshIfPasskeys(http.HandlerFunc(lin.set)))
+	api.Handle("PUT /api/v1/extensions/linear/key", cfg.Auth.RequireFreshIfPasskeys(http.HandlerFunc(lin.setKey)))
+	api.HandleFunc("DELETE /api/v1/extensions/linear/key", lin.removeKey)
+	api.HandleFunc("GET /api/v1/linear/issues", lin.issues)
+	api.HandleFunc("GET /api/v1/linear/issues/{ref}", lin.issue)
 	ws := workspaceHandlers{store: cfg.Store, manager: cfg.Workspaces, forge: cfg.Forge, checks: cfg.Checks}
 	api.HandleFunc("GET /api/v1/workspaces", ws.list)
 	api.HandleFunc("POST /api/v1/workspaces", ws.create)
