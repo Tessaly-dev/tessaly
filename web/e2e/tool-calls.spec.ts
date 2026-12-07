@@ -12,7 +12,7 @@ let bin: string;
 test.beforeAll(async () => {
   bin = fakeClaudeBin();
   daemon = await startDaemon(
-    47_913,
+    27_919,
     `[agents.claude]\ncommand = ["claude", "{prompt}"]\n`,
     { PATH: `${bin}:${process.env.PATH ?? ""}` },
     false,

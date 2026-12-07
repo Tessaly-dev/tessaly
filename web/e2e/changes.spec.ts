@@ -8,7 +8,7 @@ import { addRepo, newWorkspace } from "./ui";
 let daemon: Daemon;
 
 test.beforeAll(async () => {
-  daemon = await startDaemon(47_903);
+  daemon = await startDaemon(27_903);
 });
 
 test.afterAll(async () => {

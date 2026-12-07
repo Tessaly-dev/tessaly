@@ -7,7 +7,7 @@ import { expect, test } from "@playwright/test";
 import { binary, startDaemon, type Daemon } from "./daemon";
 import { settings } from "./ui";
 
-const port = 47_905;
+const port = 27_905;
 let daemon: Daemon;
 
 test.beforeAll(async () => {

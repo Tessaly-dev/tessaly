@@ -36,7 +36,7 @@ test.beforeAll(async () => {
   await new Promise<void>((resolve) => pushService.listen(0, "127.0.0.1", resolve));
   const { port } = pushService.address() as AddressInfo;
   endpoint = `http://127.0.0.1:${port}/send/e2e`;
-  daemon = await startDaemon(47_915, "", { TESSALY_PUSH_SERVICE: `http://127.0.0.1:${port}` });
+  daemon = await startDaemon(27_915, "", { TESSALY_PUSH_SERVICE: `http://127.0.0.1:${port}` });
 });
 
 test.afterAll(async () => {

@@ -6,7 +6,7 @@ import { go, group } from "./ui";
 let daemon: Daemon;
 
 test.beforeAll(async () => {
-  daemon = await startDaemon(47_901);
+  daemon = await startDaemon(27_901);
 });
 
 test.afterAll(async () => {

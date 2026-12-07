@@ -16,7 +16,7 @@ test.beforeAll(async () => {
   bin = mkdtempSync(path.join(tmpdir(), "tess-fakeacp-"));
   const fake = path.join(bin, "fakeacp");
   execFileSync("go", ["build", "-o", fake, "./internal/chat/fakeacp"], { cwd: path.resolve(import.meta.dirname, "../..") });
-  daemon = await startDaemon(47_913, `[agents.helper]\ncommand = [${JSON.stringify(fake)}]\nchat = true\n\n`);
+  daemon = await startDaemon(27_913, `[agents.helper]\ncommand = [${JSON.stringify(fake)}]\nchat = true\n\n`);
 });
 
 test.afterAll(async () => {

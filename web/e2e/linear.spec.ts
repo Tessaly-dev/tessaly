@@ -39,7 +39,7 @@ test.beforeAll(async () => {
   await new Promise<void>((resolve) => linear.listen(0, "127.0.0.1", resolve));
   const addr = linear.address();
   const port = typeof addr === "object" && addr ? addr.port : 0;
-  daemon = await startDaemon(47_916, "", { TESSALY_LINEAR_URL: `http://127.0.0.1:${port}/graphql`, TESSALY_KEYCHAIN: "off" });
+  daemon = await startDaemon(27_916, "", { TESSALY_LINEAR_URL: `http://127.0.0.1:${port}/graphql`, TESSALY_KEYCHAIN: "off" });
 });
 
 test.afterAll(async () => {
