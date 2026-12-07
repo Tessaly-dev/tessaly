@@ -13,14 +13,14 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
-	"os"
 	"regexp"
 	"strings"
 	"sync"
 	"time"
 
 	"golang.org/x/mod/semver"
+
+	"github.com/tessaly-dev/tessaly/internal/envurl"
 )
 
 // DefaultURL is Tessaly's repo in the GitHub API. The checker reads its
@@ -129,20 +129,11 @@ func New(opts Options) *Checker {
 
 // URLFromEnv returns the release list URL from URLEnv, or DefaultURL.
 func URLFromEnv() (string, error) {
-	raw := os.Getenv(URLEnv)
-	if raw == "" {
-		return DefaultURL, nil
+	u, err := envurl.Get(URLEnv)
+	if err != nil || u == nil {
+		return DefaultURL, err
 	}
-	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" {
-		return "", fmt.Errorf("%s %q is not a URL", URLEnv, raw)
-	}
-	local := u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost"
-	allowed := u.Scheme == "https" || (u.Scheme == "http" && local)
-	if !allowed {
-		return "", fmt.Errorf("%s must use https, or http on 127.0.0.1", URLEnv)
-	}
-	return raw, nil
+	return u.String(), nil
 }
 
 // Run checks now and then every opts.Every until ctx ends. Turning checks on

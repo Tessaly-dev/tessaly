@@ -16,12 +16,12 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/tessaly-dev/tessaly/internal/envurl"
 	"github.com/tessaly-dev/tessaly/internal/events"
 	"github.com/tessaly-dev/tessaly/internal/secret"
 	"github.com/tessaly-dev/tessaly/internal/store"
@@ -99,21 +99,7 @@ func New(s *store.Store, secrets secret.Store, bus *events.Bus, subject string, 
 }
 
 // ServiceFromEnv reads ServiceEnv. It returns nil when it is not set.
-func ServiceFromEnv() (*url.URL, error) {
-	raw := os.Getenv(ServiceEnv)
-	if raw == "" {
-		return nil, nil
-	}
-	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" {
-		return nil, fmt.Errorf("%s %q is not a URL", ServiceEnv, raw)
-	}
-	local := u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost"
-	if u.Scheme != "https" && (u.Scheme != "http" || !local) {
-		return nil, fmt.Errorf("%s must use https, or http on 127.0.0.1", ServiceEnv)
-	}
-	return u, nil
-}
+func ServiceFromEnv() (*url.URL, error) { return envurl.Get(ServiceEnv) }
 
 // ErrEndpoint means a subscription's endpoint is not a known push service.
 var ErrEndpoint = errors.New("this browser's push service is not one Tessaly knows")
