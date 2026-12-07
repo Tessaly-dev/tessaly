@@ -67,7 +67,12 @@ func (h pushHandlers) subscribe(w http.ResponseWriter, r *http.Request) {
 		label = "Browser"
 	}
 	sub := store.PushSubscription{Endpoint: body.Endpoint, P256DH: body.Keys.P256DH, Auth: body.Keys.Auth, Label: label}
-	if err := h.store.AddPushSubscription(r.Context(), &sub); err != nil {
+	err := h.store.AddPushSubscription(r.Context(), &sub)
+	if errors.Is(err, store.ErrTooManyBrowsers) {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
+	if err != nil {
 		serverError(w, err)
 		return
 	}

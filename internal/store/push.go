@@ -4,6 +4,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -34,16 +36,32 @@ func (s *Store) DeleteOldPushKey(ctx context.Context) error {
 	return s.setSetting(ctx, oldPushKey, "")
 }
 
+// MaxPushSubscriptions caps how many browsers get notifications. Each
+// event posts to every one, so a stolen session must not be able to add
+// thousands.
+const MaxPushSubscriptions = 20
+
+// ErrTooManyBrowsers means MaxPushSubscriptions browsers are subscribed.
+var ErrTooManyBrowsers = fmt.Errorf("%d browsers get notifications already. Remove one first", MaxPushSubscriptions)
+
 // AddPushSubscription saves p, or updates the keys and label of the
-// subscription with the same endpoint. It sets p.ID and p.CreatedAt.
+// subscription with the same endpoint. It sets p.ID and p.CreatedAt. It
+// returns ErrTooManyBrowsers for a new endpoint once the cap is reached.
+// The check and the insert are one statement, so two requests cannot both
+// pass the cap.
 func (s *Store) AddPushSubscription(ctx context.Context, p *PushSubscription) error {
 	now := time.Now().UTC()
 	var created string
 	err := s.db.QueryRowContext(ctx, `INSERT INTO push_subscriptions (endpoint, p256dh, auth, label, created_at)
-		VALUES (?, ?, ?, ?, ?)
+		SELECT ?, ?, ?, ?, ?
+		WHERE (SELECT COUNT(*) FROM push_subscriptions) < ?
+			OR EXISTS (SELECT 1 FROM push_subscriptions WHERE endpoint = ?)
 		ON CONFLICT (endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, label = excluded.label
 		RETURNING id, created_at`,
-		p.Endpoint, p.P256DH, p.Auth, p.Label, now.Format(time.RFC3339)).Scan(&p.ID, &created)
+		p.Endpoint, p.P256DH, p.Auth, p.Label, now.Format(time.RFC3339), MaxPushSubscriptions, p.Endpoint).Scan(&p.ID, &created)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrTooManyBrowsers
+	}
 	if err != nil {
 		return fmt.Errorf("add push subscription: %w", err)
 	}
