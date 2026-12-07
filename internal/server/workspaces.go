@@ -91,7 +91,7 @@ func (h workspaceHandlers) create(w http.ResponseWriter, r *http.Request) {
 		}
 		ch, cerr := h.changes.Change(r.Context(), repo.Path, body.PR)
 		if cerr != nil {
-			issueHandlers{}.fail(w, cerr)
+			forgeError(w, cerr)
 			return
 		}
 		ws, err = h.manager.CreateFromChange(r.Context(), repo, body.Name, ch)
@@ -104,7 +104,7 @@ func (h workspaceHandlers) create(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, workspace.ErrBranchExists):
 		writeError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, workspace.ErrFetch):
-		issueHandlers{}.fail(w, err)
+		forgeError(w, err)
 	case errors.Is(err, store.ErrExists):
 		writeError(w, http.StatusConflict, "this repository already has a workspace with this name")
 	case err != nil:

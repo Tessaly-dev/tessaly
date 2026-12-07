@@ -149,10 +149,6 @@ func (h linearHandlers) fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, linear.ErrBadKey):
 		writeError(w, http.StatusConflict, err.Error())
 	default:
-		msg := err.Error()
-		if len(msg) > maxIssueError {
-			msg = msg[:maxIssueError]
-		}
-		writeError(w, http.StatusBadGateway, msg)
+		hostError(w, err)
 	}
 }
