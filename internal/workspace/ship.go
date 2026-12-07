@@ -77,7 +77,11 @@ func (m *Manager) Ship(ctx context.Context, id int64, title, body string, f forg
 	if ahead == 0 {
 		return ws, ErrNothingToShip
 	}
-	if err := gitx.Push(ctx, ws.Path, Remote, ws.Branch); err != nil {
+	target := ws.Branch
+	if ws.PushBranch != "" {
+		target = ws.PushBranch
+	}
+	if err := gitx.PushTo(ctx, ws.Path, Remote, ws.Branch, target); err != nil {
 		return ws, &ShipError{"push", err}
 	}
 	if ws.PRURL != "" {

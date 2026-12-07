@@ -23,6 +23,12 @@ The repo needs at least one commit.
 
 The workspace stores the branch its pull request goes into as `base_branch`: the local branch's name, or the name without `origin/` for an `origin` branch. A branch on another remote, or no pick, leaves it empty, which means the default branch. See `gitx.TargetBranch`.
 
+### Pull requests
+
+Under the base branch, **Start from a pull request** lists the repo's open pull requests (`GET /api/v1/repos/{id}/pulls`, `forge.Changes`, `gh pr list` on GitHub). `POST /api/v1/workspaces` takes the pick as `pr`, a number, and refuses `pr` and `base` together. The daemon reads the pull request again with `gh pr view`, which must say it is open, give an https URL, a full commit hash and a branch name `git check-ref-format` accepts. It then runs `git fetch --no-tags --no-write-fetch-head origin refs/pull/<n>/head`, makes no ref, and checks the reported commit arrived. If the pull request moved on in between, it asks you to try again.
+
+The workspace branch `tess/<name>` starts at that commit. For a pull request from a branch in the same repository, the workspace stores the pull request's URL and its branch as `push_branch`, so **Ship** pushes to that branch and the same pull request updates. A pull request from a fork has no branch on `origin`, so its workspace ships like any other: a new pull request into the default branch.
+
 ### Issues
 
 The new workspace page can start from an issue: **Start from an issue** lists the repo's open issues, and picking one fills in the task and the name. See [Pull requests: Issues](Pull-requests#issues) for how issues are read and why their text is marked as untrusted.

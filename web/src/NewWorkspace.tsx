@@ -2,7 +2,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { IssuePicker } from "./IssuePicker";
 import { issuesApi, type IssueDetail, type IssuesApi } from "./issuesApi";
-import { listBranches, type Branches, type ListBranches, type Repo } from "./reposApi";
+import { PullPicker } from "./PullPicker";
+import { listBranches, listPulls, type Branches, type ListBranches, type ListPulls, type Pull, type Repo } from "./reposApi";
 import { pick, remember } from "./remember";
 import { nameFromTask, slugify, type Agent, type WorkspacesApi } from "./workspaces";
 
@@ -17,12 +18,13 @@ type Props = {
   onSetUpAgents: () => void;
   issues?: IssuesApi;
   branches?: ListBranches;
+  pulls?: ListPulls;
 };
 
 // NewWorkspace creates a workspace from a task, and starts its agent on it.
 // The name and branch come from the task, and can be changed under More
 // options. The repository and agent default to the ones used last.
-export function NewWorkspace({ repos, agents, api, onCreated, onCancel, onAddRepo, onSetUpAgents, issues = defaultIssues, branches = defaultBranches }: Props) {
+export function NewWorkspace({ repos, agents, api, onCreated, onCancel, onAddRepo, onSetUpAgents, issues = defaultIssues, branches = defaultBranches, pulls = defaultPulls }: Props) {
   const [task, setTask] = useState("");
   const [repoName, setRepoName] = useState("");
   const [agentName, setAgentName] = useState("");
@@ -34,6 +36,8 @@ export function NewWorkspace({ repos, agents, api, onCreated, onCancel, onAddRep
   const [linear, setLinear] = useState(false);
   const [base, setBase] = useState("");
   const [branchList, setBranchList] = useState<Branches | null>(null);
+  const [pull, setPull] = useState<Pull | null>(null);
+  const [pickingPull, setPickingPull] = useState(false);
 
   // Offer Linear only when its extension is on and has a key.
   useEffect(() => {
@@ -52,6 +56,8 @@ export function NewWorkspace({ repos, agents, api, onCreated, onCancel, onAddRep
   // repository starts again from its current branch.
   useEffect(() => {
     setBase("");
+    setPull(null);
+    setPickingPull(false);
     setBranchList(null);
     if (repoId === undefined) return;
     let live = true;
@@ -79,6 +85,21 @@ export function NewWorkspace({ repos, agents, api, onCreated, onCancel, onAddRep
     setName(null);
   }
 
+  // pickPull starts the workspace from a pull request's branch, and names
+  // it after the pull request when you have not named it yourself.
+  function pickPull(p: Pull) {
+    setPull(p);
+    setPickingPull(false);
+    if (name === null) setName(pullName(p));
+  }
+
+  // clearPull goes back to a base branch, and drops a name taken from the
+  // pull request.
+  function clearPull() {
+    if (pull && name === pullName(pull)) setName(null);
+    setPull(null);
+  }
+
   async function create(start: boolean) {
     if (!repo) return;
     if (!slug) {
@@ -88,7 +109,7 @@ export function NewWorkspace({ repos, agents, api, onCreated, onCancel, onAddRep
     setBusy(true);
     setError(null);
     try {
-      const ws = await api.create(repo.id, slug, base || undefined);
+      const ws = await api.create(repo.id, slug, pull ? { pr: pull.number } : base ? { base } : undefined);
       remember("repo", repo.name);
       if (start && agent) {
         remember("agent", agent.name);
@@ -222,10 +243,10 @@ export function NewWorkspace({ repos, agents, api, onCreated, onCancel, onAddRep
               More options{" "}
               <span className="muted">
                 branch <code>tess/{slug || "..."}</code>
-                {base && (
+                {(pull || base) && (
                   <>
                     {" "}
-                    from <code>{base}</code>
+                    from <code>{pull ? `#${pull.number}` : base}</code>
                   </>
                 )}
               </span>
@@ -239,20 +260,48 @@ export function NewWorkspace({ repos, agents, api, onCreated, onCancel, onAddRep
                 maxLength={48}
               />
             </label>
-            <label>
-              Base branch
-              <select value={base} onChange={(e) => setBase(e.target.value)} aria-describedby="new-base-hint">
-                <option value="">{branchList?.current ? `Current branch (${branchList.current})` : "Current commit (HEAD)"}</option>
-                {branchList?.branches.map((b) => (
-                  <option key={(b.remote ? "r:" : "l:") + b.name} value={b.name}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <span className="hint" id="new-base-hint">
-              The workspace starts from this branch, and its pull request goes into it. Fetch first to see new remote branches.
-            </span>
+            {pull ? (
+              <div className="pull-chip">
+                <p className="issue-chip">
+                  From pull request{" "}
+                  <a href={pull.url} target="_blank" rel="noreferrer noopener">
+                    #{pull.number}
+                  </a>{" "}
+                  {pull.title}{" "}
+                  <button type="button" className="link" onClick={clearPull}>
+                    Clear
+                  </button>
+                </p>
+                <span className="hint">
+                  {pull.fork
+                    ? "This pull request comes from a fork, so Ship opens a new pull request with your changes."
+                    : <>Ship pushes to its branch <code>{pull.headBranch}</code>, so the same pull request updates.</>}
+                </span>
+              </div>
+            ) : (
+              <>
+                <label>
+                  Base branch
+                  <select value={base} onChange={(e) => setBase(e.target.value)} aria-describedby="new-base-hint">
+                    <option value="">{branchList?.current ? `Current branch (${branchList.current})` : "Current commit (HEAD)"}</option>
+                    {branchList?.branches.map((b) => (
+                      <option key={(b.remote ? "r:" : "l:") + b.name} value={b.name}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <span className="hint" id="new-base-hint">
+                  The workspace starts from this branch, and its pull request goes into it. Fetch first to see new remote branches.
+                </span>
+                {!pickingPull && repo && (
+                  <button type="button" className="link start-issue" onClick={() => setPickingPull(true)}>
+                    Start from a pull request
+                  </button>
+                )}
+                {pickingPull && repo && <PullPicker repoId={repo.id} list={pulls} onPick={pickPull} onClose={() => setPickingPull(false)} />}
+              </>
+            )}
           </details>
           {error && (
             <p role="alert" className="pad-x">
@@ -276,5 +325,11 @@ export function NewWorkspace({ repos, agents, api, onCreated, onCancel, onAddRep
   );
 }
 
+// pullName names a workspace after a pull request, such as "pr-3-fix-login".
+function pullName(p: Pull) {
+  return slugify(`pr ${p.number} ${p.title.split(/\s+/).slice(0, 4).join(" ")}`);
+}
+
 const defaultIssues = issuesApi();
 const defaultBranches = listBranches();
+const defaultPulls = listPulls();

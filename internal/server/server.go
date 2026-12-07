@@ -90,6 +90,8 @@ type Config struct {
 	Forge forge.CodeHost
 	// Issues reads issues to start workspaces from.
 	Issues forge.Tracker
+	// Changes lists open pull requests to start workspaces from.
+	Changes forge.Changes
 	// Secrets keeps API keys, such as Linear's.
 	Secrets secret.Store
 	// LinearURL is the URL of Linear's API, empty for the real one.
@@ -137,6 +139,7 @@ func Handler(cfg Config) http.Handler {
 	issues := issueHandlers{store: cfg.Store, tracker: cfg.Issues}
 	api.HandleFunc("GET /api/v1/repos/{id}/issues", issues.list)
 	api.HandleFunc("GET /api/v1/repos/{id}/issues/{ref}", issues.get)
+	api.HandleFunc("GET /api/v1/repos/{id}/pulls", pullHandlers{store: cfg.Store, changes: cfg.Changes}.list)
 	lin := linearHandlers{store: cfg.Store, keys: cfg.Secrets, client: linear.Client{URL: cfg.LinearURL}}
 	api.HandleFunc("GET /api/v1/extensions/linear", lin.get)
 	// The key lets Tessaly read your Linear issues, so changing the
@@ -147,7 +150,7 @@ func Handler(cfg Config) http.Handler {
 	api.HandleFunc("DELETE /api/v1/extensions/linear/key", lin.removeKey)
 	api.HandleFunc("GET /api/v1/linear/issues", lin.issues)
 	api.HandleFunc("GET /api/v1/linear/issues/{ref}", lin.issue)
-	ws := workspaceHandlers{store: cfg.Store, manager: cfg.Workspaces, forge: cfg.Forge, checks: cfg.Checks}
+	ws := workspaceHandlers{store: cfg.Store, manager: cfg.Workspaces, forge: cfg.Forge, changes: cfg.Changes, checks: cfg.Checks}
 	api.HandleFunc("GET /api/v1/workspaces", ws.list)
 	api.HandleFunc("POST /api/v1/workspaces", ws.create)
 	api.HandleFunc("POST /api/v1/workspaces/{id}/archive", ws.archive)

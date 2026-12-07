@@ -73,7 +73,7 @@ func (h issueHandlers) get(w http.ResponseWriter, r *http.Request) {
 
 func (h issueHandlers) fail(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, forge.ErrBadRef):
+	case errors.Is(err, forge.ErrBadRef), errors.Is(err, forge.ErrBadChange):
 		writeError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, forge.ErrUnsupported), errors.Is(err, forge.ErrNoCLI):
 		writeError(w, http.StatusConflict, err.Error())
