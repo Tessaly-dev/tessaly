@@ -23,6 +23,7 @@ import (
 	"github.com/tessaly-dev/tessaly/internal/config"
 	"github.com/tessaly-dev/tessaly/internal/events"
 	"github.com/tessaly-dev/tessaly/internal/prices"
+	"github.com/tessaly-dev/tessaly/internal/push"
 	"github.com/tessaly-dev/tessaly/internal/store"
 	"github.com/tessaly-dev/tessaly/internal/updates"
 	"github.com/tessaly-dev/tessaly/internal/version"
@@ -68,6 +69,7 @@ func testConfig(t *testing.T, port int, ui fstest.MapFS) Config {
 		Workspaces:  manager,
 		Checkpoints: taker,
 		Checks:      checks.New(db, fakeForge{}, time.Hour),
+		Push:        push.New(db, bus, "https://tessaly.dev", nil),
 		Secrets:     &memSecrets{},
 		Updates:     updates.New(updates.Options{Current: "v0.1.0", URL: "http://127.0.0.1:1/none", Settings: db}),
 		Agents: map[string]config.Agent{

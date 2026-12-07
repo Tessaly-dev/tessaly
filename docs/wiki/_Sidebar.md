@@ -9,6 +9,7 @@
 - [Linear](Linear)
 - [Activity](Activity)
 - [Checkpoints](Checkpoints)
+- [Notifications](Notifications)
 - [Updates](Updates)
 - [Secrets](Secrets)
 - [Releasing](Releasing)

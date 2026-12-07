@@ -11,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -28,6 +29,7 @@ import (
 	"github.com/tessaly-dev/tessaly/internal/hooks"
 	"github.com/tessaly-dev/tessaly/internal/linear"
 	"github.com/tessaly-dev/tessaly/internal/prices"
+	"github.com/tessaly-dev/tessaly/internal/push"
 	"github.com/tessaly-dev/tessaly/internal/secret"
 	"github.com/tessaly-dev/tessaly/internal/server"
 	"github.com/tessaly-dev/tessaly/internal/store"
@@ -260,6 +262,16 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	})
 	go newer.Run(ctx)
 
+	// Push notifications go straight from here to each browser's push
+	// service, encrypted for that browser.
+	pushService, err := push.ServiceFromEnv()
+	if err != nil {
+		fmt.Fprintf(stderr, "tess serve: %v\n", err)
+		return 1
+	}
+	notifier := push.New(db, bus, pushSubject(public), pushService)
+	go notifier.Run(ctx)
+
 	linearURL, err := linear.URLFromEnv()
 	if err != nil {
 		fmt.Fprintf(stderr, "tess serve: %v\n", err)
@@ -282,6 +294,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		LinearURL:  linearURL,
 		Checks:     watcher,
 		Updates:    newer,
+		Push:       notifier,
 
 		Checkpoints: taker,
 	}
@@ -297,6 +310,16 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// pushSubject is the contact a push service sees for this server: the
+// public URL when it uses https, else the project site. Push services only
+// use it to reach whoever runs a server that misbehaves.
+func pushSubject(public *url.URL) string {
+	if public != nil && public.Scheme == "https" {
+		return public.Scheme + "://" + public.Host
+	}
+	return "https://tessaly.dev"
 }
 
 // printSignIn tells the user how to sign in. On a terminal it prints a link
