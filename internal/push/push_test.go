@@ -8,6 +8,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/json"
 	"io"
 	"math/big"
@@ -21,6 +22,7 @@ import (
 	"time"
 
 	"github.com/tessaly-dev/tessaly/internal/events"
+	"github.com/tessaly-dev/tessaly/internal/secret"
 	"github.com/tessaly-dev/tessaly/internal/store"
 )
 
@@ -84,7 +86,7 @@ func setup(t *testing.T) (*Notifier, *browser, int64) {
 	}
 	b := newBrowser(t)
 	extra, _ := url.Parse(b.srv.URL)
-	n := New(db, events.New(db), "https://tessaly.dev", extra)
+	n := New(db, secret.Local{Dir: t.TempDir(), NoKeychain: true}, events.New(db), "https://tessaly.dev", extra)
 	sub := store.PushSubscription{Endpoint: b.srv.URL + "/send/abc", P256DH: b64.EncodeToString(b.key.PublicKey().Bytes()),
 		Auth: b64.EncodeToString(b.auth), Label: "Test browser"}
 	if err := db.AddPushSubscription(ctx, &sub); err != nil {
@@ -137,13 +139,47 @@ func TestKeysAreSavedOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A new notifier on the same store finds the same keys.
-	n2 := New(n.Store, n.Bus, "", nil)
+	n2 := New(n.Store, n.Secrets, n.Bus, "", nil)
 	k2, err := n2.Keys(ctx)
 	if err != nil || k2.Public() != k1.Public() {
 		t.Fatalf("keys changed: %v", err)
 	}
 	if raw, _ := decodeKey(k1.Public()); len(raw) != 65 || raw[0] != 4 {
 		t.Errorf("public key is not an uncompressed P-256 point")
+	}
+}
+
+// A key an older build kept in the settings table moves to the secret
+// store, so browsers that subscribed with it keep working.
+func TestOldKeyMovesToSecretStore(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "tessaly.db")
+	db, err := store.Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	old, _ := NewKeys()
+	raw, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = raw.ExecContext(ctx, "INSERT INTO settings (name, value) VALUES ('push_vapid_key', ?)", []byte(old.String()))
+	_ = raw.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	secrets := secret.Local{Dir: t.TempDir(), NoKeychain: true}
+	k, err := New(db, secrets, nil, "", nil).Keys(ctx)
+	if err != nil || k.Public() != old.Public() {
+		t.Fatalf("Keys = %v, want the old key", err)
+	}
+	if v, _ := secrets.Get(ctx, KeyName); v != old.String() {
+		t.Error("the key is not in the secret store")
+	}
+	if v, _ := db.OldPushKey(ctx); v != "" {
+		t.Error("the key is still in the settings table")
 	}
 }
 
