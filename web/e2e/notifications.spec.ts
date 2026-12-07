@@ -69,8 +69,11 @@ test("turns on notifications, sends a test and one when an agent waits", async (
     auth: auth.toString("base64url"),
   };
   // The fake subscription lives in sessionStorage, so it survives a reload
-  // as a real one would.
+  // as a real one would. Chrome's headless shell, which CI uses, reports
+  // notifications as denied whatever the permission, so fake that too.
   await page.addInitScript((sub) => {
+    Object.defineProperty(Notification, "permission", { get: () => "granted" });
+    Notification.requestPermission = async () => "granted";
     const make = () => ({
       endpoint: sub.endpoint,
       toJSON: () => ({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }),
