@@ -2150,9 +2150,17 @@ div.tool,
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* Settings sections: one row you swipe, not two wrapped lines. */
   .subnav {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .subnav button {
+    flex: none;
+    white-space: nowrap;
   }
 
   .row {
@@ -2485,5 +2493,14 @@ div.tool,
   .timeline .event {
     grid-template-columns: 1fr;
     gap: 0.1rem;
+  }
+}
+
+/* Touch screens have no keyboard to press, so the command bar hides its
+   key hints. */
+@media (hover: none) and (pointer: coarse) {
+  .palette kbd,
+  .palette-foot {
+    display: none;
   }
 }
