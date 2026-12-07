@@ -58,24 +58,26 @@ export function Notifications({ api }: { api: PushApi }) {
         your browser can read it. It never includes agent output.
       </p>
       {support.ok ? (
-        mine === null ? (
-          <button
-            type="button"
-            className="primary"
-            disabled={busy || status === null}
-            onClick={() =>
-              void run(async () => {
-                if (status) setMine(await api.turnOn(status.publicKey));
-              })
-            }
-          >
-            Turn on for this browser
-          </button>
-        ) : (
-          <button type="button" disabled={busy} onClick={() => void run(() => api.turnOff(mine))}>
-            Turn off for this browser
-          </button>
-        )
+        <div className="actions">
+          {mine === null ? (
+            <button
+              type="button"
+              className="primary"
+              disabled={busy || status === null}
+              onClick={() =>
+                void run(async () => {
+                  if (status) setMine(await api.turnOn(status.publicKey));
+                })
+              }
+            >
+              Turn on for this browser
+            </button>
+          ) : (
+            <button type="button" disabled={busy} onClick={() => void run(() => api.turnOff(mine))}>
+              Turn off for this browser
+            </button>
+          )}
+        </div>
       ) : (
         <p className="hint">{why[support.reason]}</p>
       )}
@@ -101,18 +103,20 @@ export function Notifications({ api }: { api: PushApi }) {
               </li>
             ))}
           </ul>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() =>
-              void run(async () => {
-                const sent = await api.test();
-                setNote(sent === 1 ? "Sent a test to 1 browser." : `Sent a test to ${sent} browsers.`);
-              })
-            }
-          >
-            Send a test notification
-          </button>
+          <div className="actions">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  const sent = await api.test();
+                  setNote(sent === 1 ? "Sent a test to 1 browser." : `Sent a test to ${sent} browsers.`);
+                })
+              }
+            >
+              Send a test notification
+            </button>
+          </div>
         </>
       )}
       {note && <p role="status">{note}</p>}
