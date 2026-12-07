@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useEffect, useState, type KeyboardEvent } from "react";
-import type { Issue, IssueDetail, IssuesApi } from "./issuesApi";
+import type { Issue, IssueDetail, IssuesApi, Source } from "./issuesApi";
 
 type Props = {
   repoId: number;
+  // linear shows a choice between the repo's GitHub issues and Linear.
+  linear: boolean;
   api: IssuesApi;
   onPick: (issue: IssueDetail) => void;
   onClose: () => void;
@@ -12,7 +14,8 @@ type Props = {
 // IssuePicker lists the repo's open issues, with a search, and reads the
 // one you pick. It is not a form, since it sits inside the new workspace
 // form, so Enter in the search box searches.
-export function IssuePicker({ repoId, api, onPick, onClose }: Props) {
+export function IssuePicker({ repoId, linear, api, onPick, onClose }: Props) {
+  const [source, setSource] = useState<Source>("github");
   const [query, setQuery] = useState("");
   const [issues, setIssues] = useState<Issue[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -22,7 +25,7 @@ export function IssuePicker({ repoId, api, onPick, onClose }: Props) {
     setBusy(true);
     setError(null);
     try {
-      setIssues(await api.list(repoId, q));
+      setIssues(await api.list(source, repoId, q));
     } catch (err: unknown) {
       setIssues(null);
       setError(err instanceof Error ? err.message : String(err));
@@ -34,7 +37,7 @@ export function IssuePicker({ repoId, api, onPick, onClose }: Props) {
     setBusy(true);
     setError(null);
     try {
-      onPick(await api.get(repoId, ref));
+      onPick(await api.get(source, repoId, ref));
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -42,9 +45,10 @@ export function IssuePicker({ repoId, api, onPick, onClose }: Props) {
   }
 
   useEffect(() => {
+    setQuery("");
     void search("");
-    // Load again only when the repository changes.
-  }, [repoId]);
+    // Load again only when the repository or the source changes.
+  }, [repoId, source]);
 
   function onKey(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key === "Enter") {
@@ -55,6 +59,16 @@ export function IssuePicker({ repoId, api, onPick, onClose }: Props) {
 
   return (
     <div className="issue-picker" role="group" aria-label="Open issues">
+      {linear && (
+        <div className="choices" role="radiogroup" aria-label="Issues from">
+          {(["github", "linear"] as const).map((s) => (
+            <label key={s} className={s === source ? "choice on" : "choice"}>
+              <input type="radio" name="issue-source" value={s} checked={s === source} onChange={() => setSource(s)} />
+              {s === "github" ? "GitHub" : "Linear"}
+            </label>
+          ))}
+        </div>
+      )}
       <div className="issue-search">
         <input
           type="search"
@@ -62,7 +76,7 @@ export function IssuePicker({ repoId, api, onPick, onClose }: Props) {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={onKey}
-          placeholder="Search, or type an issue number"
+          placeholder={source === "linear" ? "Search, or type an issue key such as ENG-12" : "Search, or type an issue number"}
           maxLength={200}
         />
         <button type="button" disabled={busy} onClick={() => void search(query)}>
