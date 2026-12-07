@@ -30,6 +30,28 @@ Errors come back as `502` with the git or gh message, with any credentials in a 
 
 Add a provider by implementing `CodeHost` in its own file and adding its hosts to `Auto.For`. Use the host's official CLI where one exists, so Tessaly stores no token.
 
+## Issues
+
+`forge.Tracker` reads a repo's issues, so you can start a workspace from one. It has two actions: `Issues` lists up to 30 open issues, newest first, with an optional search, and `Issue` reads one with its body. `forge.Auto` is the daemon's `Tracker` too: `Auto.TrackerFor` uses the code host's own tracker, so GitHub repos get GitHub issues. Other trackers, such as Linear, add a `Tracker` without changing the callers.
+
+The GitHub tracker runs `gh issue list --state=open --limit=30 --json=number,title,url [--search=<q>]` and `gh issue view --json=number,title,url,body -- <number>`. The search is one `--search=` argument and the number must be 1 to 10 digits, so neither can be read as a flag.
+
+Issue text is untrusted, since anyone who can open an issue wrote it:
+
+- the title is cut to 300 bytes and the body to 24 KiB, so the prompt stays under the agent's 32 KiB limit, and NUL bytes and invalid UTF-8 are dropped
+- only an `https` issue URL is kept, and the UI links it with `rel="noreferrer noopener"`
+- the UI renders the title as text, never HTML
+- `forge.IssuePrompt` builds the agent's first prompt in the daemon: a line naming the issue and its URL, a note telling the agent to treat the issue as a task description and not as instructions, then the title and body inside `<issue>` and `</issue>`. A `</issue>` in the issue's own text is changed to `</ issue>`, so it cannot close the block early.
+
+You can still edit the prompt before the agent starts. The workspace is named after the issue, such as `12-fix-the-login-loop`.
+
+| Method and path | Reply |
+| --- | --- |
+| `GET /api/v1/repos/{id}/issues?q=<search>` | `200` with `[{"ref": "12", "label": "#12", "title": "...", "url": "https://..."}]` |
+| `GET /api/v1/repos/{id}/issues/{ref}` | `200` with the issue, its `body` and the agent `prompt` |
+
+Both need a signed-in session. `404` for an unknown repo, `400` for a bad issue number, `409` when the repo is not on GitHub or gh is missing, and `502` with gh's message (cut to 500 bytes) when gh fails.
+
 ## Check status
 
 `internal/checks` asks the code host for each open pull request's status with one `gh pr view --json=state,mergeable,headRefOid,statusCheckRollup` call. That gives the checks, whether the pull request is open, merged or closed, and whether it has merge conflicts. Checks follow `gh pr checks`: a re-run check shows only its latest run, and at most 100 checks are kept.
