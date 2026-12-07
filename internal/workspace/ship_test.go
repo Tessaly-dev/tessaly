@@ -20,11 +20,11 @@ type fakeForge struct {
 	err    error
 }
 
-func (f *fakeForge) OpenChange(_ context.Context, _, branch, title, body string) (string, error) {
+func (f *fakeForge) OpenChange(_ context.Context, _, branch, base, title, body string) (string, error) {
 	if f.err != nil {
 		return "", f.err
 	}
-	f.opened = append(f.opened, branch+"|"+title+"|"+body)
+	f.opened = append(f.opened, branch+"|"+base+"|"+title+"|"+body)
 	return "https://github.com/acme/app/pull/7", nil
 }
 
@@ -68,7 +68,7 @@ func TestShipCommitsPushesAndOpensPR(t *testing.T) {
 	if got.PRURL != "https://github.com/acme/app/pull/7" {
 		t.Errorf("PRURL = %q", got.PRURL)
 	}
-	if len(f.opened) != 1 || f.opened[0] != "tess/fix|Fix login|Closes #1" {
+	if len(f.opened) != 1 || f.opened[0] != "tess/fix||Fix login|Closes #1" {
 		t.Errorf("opened = %q", f.opened)
 	}
 	if msg := git(t, ws.Path, "log", "-1", "--format=%s"); strings.TrimSpace(msg) != "Fix login" {
@@ -151,5 +151,29 @@ func TestShipReportsFailedSteps(t *testing.T) {
 	git(t, ws.Path, "remote", "remove", "origin")
 	if _, err := m.Ship(ctx, ws.ID, "t", "", &fakeForge{}); !errors.As(err, &se) || se.Step != "push" {
 		t.Errorf("no remote: err = %v, want a ShipError for the push step", err)
+	}
+}
+
+func TestShipOpensPRIntoBaseBranch(t *testing.T) {
+	ctx := context.Background()
+	m, ws, _ := shipSetup(t)
+	repo, err := m.store.Repo(ctx, ws.RepoID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	git(t, repo.Path, "branch", "release")
+	ws, err = m.CreateFrom(ctx, repo, "hotfix", "release")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ws.Path, "fix.go"), []byte("package fix\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f := &fakeForge{}
+	if _, err := m.Ship(ctx, ws.ID, "Hotfix", "", f); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.opened) != 1 || f.opened[0] != "tess/hotfix|release|Hotfix|" {
+		t.Errorf("opened = %q, want a pull request into release", f.opened)
 	}
 }

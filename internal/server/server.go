@@ -28,6 +28,7 @@ import (
 	"github.com/tessaly-dev/tessaly/internal/forge"
 	"github.com/tessaly-dev/tessaly/internal/linear"
 	"github.com/tessaly-dev/tessaly/internal/prices"
+	"github.com/tessaly-dev/tessaly/internal/push"
 	"github.com/tessaly-dev/tessaly/internal/secret"
 	"github.com/tessaly-dev/tessaly/internal/store"
 	"github.com/tessaly-dev/tessaly/internal/updates"
@@ -101,6 +102,8 @@ type Config struct {
 	Checkpoints *checkpoint.Taker
 	// Prices is the token price table for cost estimates.
 	Prices prices.Table
+	// Push sends notifications to subscribed browsers.
+	Push *push.Notifier
 }
 
 // Handler returns the HTTP handler for cfg.
@@ -130,6 +133,7 @@ func Handler(cfg Config) http.Handler {
 	api.HandleFunc("GET /api/v1/repos", repos.list)
 	api.HandleFunc("POST /api/v1/repos", repos.add)
 	api.HandleFunc("DELETE /api/v1/repos/{id}", repos.remove)
+	api.HandleFunc("GET /api/v1/repos/{id}/branches", repos.branches)
 	issues := issueHandlers{store: cfg.Store, tracker: cfg.Issues}
 	api.HandleFunc("GET /api/v1/repos/{id}/issues", issues.list)
 	api.HandleFunc("GET /api/v1/repos/{id}/issues/{ref}", issues.get)
@@ -193,6 +197,11 @@ func Handler(cfg Config) http.Handler {
 	up := updateHandlers{checker: cfg.Updates}
 	api.HandleFunc("GET /api/v1/updates", up.status)
 	api.HandleFunc("PUT /api/v1/updates", up.set)
+	pu := pushHandlers{store: cfg.Store, notifier: cfg.Push}
+	api.HandleFunc("GET /api/v1/push", pu.status)
+	api.HandleFunc("POST /api/v1/push/browsers", pu.subscribe)
+	api.HandleFunc("DELETE /api/v1/push/browsers/{id}", pu.remove)
+	api.HandleFunc("POST /api/v1/push/test", pu.test)
 	// Every other API path needs a session too, so unknown paths answer 401
 	// to callers who are not signed in, and 404 to those who are.
 	mux.Handle("/api/", cfg.Auth.Require(api))

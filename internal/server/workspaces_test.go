@@ -158,3 +158,54 @@ func TestWorkspaceDiffAPI(t *testing.T) {
 		t.Errorf("missing diff = %d, want 404", rec.Code)
 	}
 }
+
+func TestWorkspaceFromBaseBranchAPI(t *testing.T) {
+	h := testHandler(t, testUI)
+	c := signIn(t, h)
+	repo := addRepoWithCommit(t, h, c)
+	cmd := exec.Command("git", "branch", "release")
+	cmd.Dir = repo.Path
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git branch: %v: %s", err, out)
+	}
+
+	branches := "/api/v1/repos/" + strconv.FormatInt(repo.ID, 10) + "/branches"
+	rec := send(t, h, http.MethodGet, branches, "", c, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("branches = %d: %s", rec.Code, rec.Body)
+	}
+	var got struct {
+		Current  string `json:"current"`
+		Branches []struct {
+			Name string `json:"name"`
+		} `json:"branches"`
+	}
+	if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Current == "" || len(got.Branches) != 2 {
+		t.Errorf("branches = %+v, want the current one and release", got)
+	}
+	for _, path := range []string{"/api/v1/repos/999/branches", "/api/v1/repos/x/branches"} {
+		if rec := send(t, h, http.MethodGet, path, "", c, nil); rec.Code != http.StatusNotFound {
+			t.Errorf("%s = %d, want 404", path, rec.Code)
+		}
+	}
+
+	body := fmt.Sprintf(`{"repoId":%d,"name":"hotfix","base":"release"}`, repo.ID)
+	rec = send(t, h, http.MethodPost, "/api/v1/workspaces", body, c, nil)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create = %d: %s", rec.Code, rec.Body)
+	}
+	var ws store.Workspace
+	if err := json.NewDecoder(rec.Body).Decode(&ws); err != nil || ws.BaseBranch != "release" {
+		t.Errorf("ws = %+v, %v; want base branch release", ws, err)
+	}
+
+	for _, base := range []string{"nope", "--orphan=x", "HEAD~1"} {
+		body := fmt.Sprintf(`{"repoId":%d,"name":"bad","base":%q}`, repo.ID, base)
+		if rec := send(t, h, http.MethodPost, "/api/v1/workspaces", body, c, nil); rec.Code != http.StatusBadRequest {
+			t.Errorf("base %q = %d, want 400", base, rec.Code)
+		}
+	}
+}

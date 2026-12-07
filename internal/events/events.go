@@ -40,6 +40,7 @@ const (
 	PRPushed           Kind = "pr.pushed"
 	PRChecksChanged    Kind = "pr.checks"
 	PRStateChanged     Kind = "pr.state"
+	PushSent           Kind = "push.sent"
 	ScriptStarted      Kind = "script.started"
 	ScriptExited       Kind = "script.exited"
 )
@@ -51,6 +52,7 @@ var Kinds = []Kind{
 	AgentTool, AgentTurnEnded,
 	CheckpointTaken, CheckpointRestored,
 	PROpened, PRPushed, PRChecksChanged, PRStateChanged,
+	PushSent,
 	ScriptStarted, ScriptExited,
 }
 

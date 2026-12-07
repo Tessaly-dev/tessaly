@@ -54,6 +54,7 @@ Platform rules:
 | `internal/config` | Finds the data folder (`~/.tessaly` or `$TESSALY_HOME`) and loads `config.toml`, including agents and `public_url` |
 | `internal/events` | The event bus. Features report what happens in a workspace with `Bus.Emit`; the bus removes secrets, writes the activity log and tells subscribers |
 | `internal/hooks` | Receives what agents report through their hooks (Claude Code's tool calls and turns) on `~/.tessaly/run/hooks.sock`, and emits it as activity events |
+| `internal/push` | Web Push notifications: the VAPID keys, RFC 8291 encryption and the sender that tells your browsers when a workspace needs you. It listens on the event bus |
 | `internal/prices` | The token price table (built-in prices, Settings, `[prices]` in config.toml) and the dollar estimate for each agent turn |
 | `internal/forge` | The one place Tessaly talks to a code host: the `CodeHost` interface, the provider picked from the `origin` host, the `Tracker` interface for issues, the GitHub provider through `gh`, and the call budget |
 | `internal/scripts` | Reads and writes a repo's `.tessaly/scripts.toml` (setup, dev, test, cleanup) and hashes it for the trust check. It never runs anything. See the Scripts wiki page |
@@ -63,7 +64,7 @@ Platform rules:
 | `internal/ptyx` | Runs a program under a pseudo-terminal, keeps its recent output and stops its process group |
 | `internal/server` | HTTP server, routes and security middleware |
 | `internal/store` | SQLite database (`tessaly.db`) and its migrations in `internal/store/migrations` |
-| `internal/workspace` | Workspace life cycle: branch, worktree and the state table in `state.go` |
+| `internal/workspace` | Workspace life cycle: branch (from `HEAD` or a picked base branch), worktree and the state table in `state.go` |
 | `internal/version` | Build version, set with `-ldflags` |
 | `web/` | React UI, embedded into the binary with `go:embed` from `web/dist` |
 | `scripts/` | `install.sh` for users, the `make setup` tool check, the file name case check, and their tests |

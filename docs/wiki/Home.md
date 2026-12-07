@@ -14,6 +14,7 @@ These pages are published from [`docs/wiki/`](https://github.com/tessaly-dev/tes
 - [Scripts](Scripts): setup, dev, test and cleanup scripts from the repo, the trust check and their API
 - [Agents](Agents): the generic adapter, the terminal and their API
 - [Pull requests](Pull-requests): how shipping, code hosts and check status work, and their API
+- [Notifications](Notifications): push notifications, how they are encrypted and sent, and their API
 - [Updates](Updates): the new version check, its channels and its API
 - [Releasing](Releasing): how maintainers cut a signed release
 - [Threat model](Threat-model): the security controls in the code today

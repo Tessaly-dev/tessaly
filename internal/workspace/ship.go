@@ -85,7 +85,7 @@ func (m *Manager) Ship(ctx context.Context, id int64, title, body string, f forg
 			Summary: "Pushed " + ws.Branch + " to the pull request", Data: map[string]string{"url": ws.PRURL}})
 		return ws, nil
 	}
-	url, err := f.OpenChange(ctx, ws.Path, ws.Branch, title, body)
+	url, err := f.OpenChange(ctx, ws.Path, ws.Branch, ws.BaseBranch, title, body)
 	if err != nil {
 		return ws, &ShipError{"open pull request", err}
 	}

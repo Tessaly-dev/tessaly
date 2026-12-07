@@ -44,6 +44,7 @@ export const kindLabels: Record<string, string> = {
   "pr.pushed": "Pushed",
   "pr.checks": "Checks",
   "pr.state": "Pull request",
+  "push.sent": "Notification sent",
   "script.started": "Script started",
   "script.exited": "Script ended",
 };

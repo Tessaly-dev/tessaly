@@ -51,7 +51,9 @@ export type Agent = { name: string; command: string[]; resume?: string[]; chat?:
 
 export type WorkspacesApi = {
   list(): Promise<Workspace[]>;
-  create(repoId: number, name: string): Promise<Workspace>;
+  // base is the branch to start from, as listBranches names it. Empty or
+  // left out means the repository's current HEAD.
+  create(repoId: number, name: string, base?: string): Promise<Workspace>;
   archive(id: number): Promise<Workspace>;
   agents(): Promise<Agent[]>;
   start(id: number, agent: string, prompt: string): Promise<Workspace>;
@@ -67,11 +69,11 @@ export function workspacesApi(fetcher: typeof fetch = apiFetch): WorkspacesApi {
       return (await res.json()) as Workspace[];
     },
 
-    async create(repoId: number, name: string) {
+    async create(repoId: number, name: string, base?: string) {
       const res = await fetcher("/api/v1/workspaces", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ repoId, name }),
+        body: JSON.stringify(base ? { repoId, name, base } : { repoId, name }),
       });
       if (!res.ok) throw await errorFrom(res, "creating the workspace");
       return (await res.json()) as Workspace;

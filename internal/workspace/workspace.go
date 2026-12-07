@@ -93,6 +93,18 @@ func ValidSlug(slug string) bool { return slugRE.MatchString(slug) }
 // Create makes a branch and a worktree for a new workspace in repo, based on
 // the repo's current HEAD.
 func (m *Manager) Create(ctx context.Context, repo store.Repo, slug string) (store.Workspace, error) {
+	return m.CreateFrom(ctx, repo, slug, "")
+}
+
+// ErrNoBase means the base branch is not one of the repo's branches.
+var ErrNoBase = errors.New("the repository has no branch with that name. Pick one from the list")
+
+// CreateFrom makes a branch and a worktree for a new workspace in repo,
+// based on the tip of base, a local or remote-tracking branch as
+// gitx.Branches lists it. An empty base means the repo's current HEAD.
+// The workspace's pull request goes into base, or into the default branch
+// when base is empty or on a remote other than Remote.
+func (m *Manager) CreateFrom(ctx context.Context, repo store.Repo, slug, base string) (store.Workspace, error) {
 	if !ValidSlug(slug) {
 		return store.Workspace{}, ErrBadSlug
 	}
@@ -104,9 +116,23 @@ func (m *Manager) Create(ctx context.Context, repo store.Repo, slug string) (sto
 	if exists {
 		return store.Workspace{}, ErrBranchExists
 	}
-	base, err := gitx.Head(ctx, repo.Path)
-	if err != nil {
-		return store.Workspace{}, fmt.Errorf("the repo has no commit to branch from: %w", err)
+	target := ""
+	from := base
+	if base == "" {
+		base, err = gitx.Head(ctx, repo.Path)
+		if err != nil {
+			return store.Workspace{}, fmt.Errorf("the repo has no commit to branch from: %w", err)
+		}
+	} else {
+		var remote bool
+		base, remote, err = gitx.BranchCommit(ctx, repo.Path, from)
+		if errors.Is(err, gitx.ErrNoBranch) {
+			return store.Workspace{}, ErrNoBase
+		}
+		if err != nil {
+			return store.Workspace{}, err
+		}
+		target = gitx.TargetBranch(from, remote, Remote)
 	}
 
 	path, err := m.worktreePath(repo.Name, slug)
@@ -126,7 +152,7 @@ func (m *Manager) Create(ctx context.Context, repo store.Repo, slug string) (sto
 
 	// Store the row first: the unique (repo, slug) key stops two requests
 	// from making the same workspace at once.
-	ws := store.Workspace{RepoID: repo.ID, Slug: slug, Branch: branch, Base: base, Path: path, State: string(Creating)}
+	ws := store.Workspace{RepoID: repo.ID, Slug: slug, Branch: branch, Base: base, BaseBranch: target, Path: path, State: string(Creating)}
 	if err := m.store.AddWorkspace(ctx, &ws); err != nil {
 		return store.Workspace{}, err
 	}
@@ -139,10 +165,17 @@ func (m *Manager) Create(ctx context.Context, repo store.Repo, slug string) (sto
 		return ws, err
 	}
 	m.Events.Emit(ctx, events.Event{Workspace: ws.ID, Kind: events.WorkspaceCreated,
-		Summary: "Created branch " + branch + " in " + repo.Name,
-		Data:    map[string]string{"branch": branch, "base": base}})
+		Summary: created(branch, repo.Name, from),
+		Data:    map[string]string{"branch": branch, "base": base, "from": from}})
 	m.autoSetup(ctx, repo, ws)
 	return ws, nil
+}
+
+func created(branch, repo, from string) string {
+	if from == "" {
+		return "Created branch " + branch + " in " + repo
+	}
+	return "Created branch " + branch + " from " + from + " in " + repo
 }
 
 // Archive removes the workspace's worktree and keeps its branch. It refuses a

@@ -10,12 +10,22 @@ Creating a workspace:
 
 1. turns the name into lower-case letters, digits and dashes, up to 48 characters, such as `fix-login`
 2. refuses if the branch `tess/<name>` already exists, because it never reuses a branch
-3. creates `tess/<name>` from the repo's current `HEAD`
+3. creates `tess/<name>` from the repo's current `HEAD`, or from the base branch you picked
 4. checks it out in a new worktree at `~/.tessaly/worktrees/<repo>/<name>`
 
 The repo needs at least one commit.
 
 If the repo has a setup script you trust, it runs once the worktree is ready. See [Scripts](Scripts).
+
+### Base branch
+
+**More options** on the new workspace page has a **Base branch** list, filled from `GET /api/v1/repos/{id}/branches`. It holds the repo's local branches and its remote-tracking branches, such as `origin/release`, as git already has them. Tessaly never fetches for this list. Leaving it on the current branch keeps the old behaviour.
+
+`POST /api/v1/workspaces` takes the pick as `base`. The daemon accepts only a name that `git for-each-ref` lists, so a name can never be read as an option or a revision such as `HEAD~1`, and resolves it with `git rev-parse --verify --end-of-options`. A local branch wins over a remote-tracking one with the same name. Anything else gets a 400.
+
+The workspace stores the branch its pull request goes into as `base_branch`: the local branch's name, or the name without `origin/` for an `origin` branch. A branch on another remote, or no pick, leaves it empty, which means the default branch. See `gitx.TargetBranch`.
+
+### Issues
 
 The new workspace page can start from an issue: **Start from an issue** lists the repo's open issues, and picking one fills in the task and the name. See [Pull requests: Issues](Pull-requests#issues) for how issues are read and why their text is marked as untrusted.
 

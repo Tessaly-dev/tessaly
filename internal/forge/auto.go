@@ -40,12 +40,12 @@ type hostAnswer struct {
 }
 
 // OpenChange opens a change on the repo's code host.
-func (a *Auto) OpenChange(ctx context.Context, dir, branch, title, body string) (string, error) {
+func (a *Auto) OpenChange(ctx context.Context, dir, branch, base, title, body string) (string, error) {
 	h, err := a.For(ctx, dir)
 	if err != nil {
 		return "", err
 	}
-	return h.OpenChange(ctx, dir, branch, title, body)
+	return h.OpenChange(ctx, dir, branch, base, title, body)
 }
 
 // ChangeStatus reads a change's status from the repo's code host.
