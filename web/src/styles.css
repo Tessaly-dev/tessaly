@@ -2181,6 +2181,79 @@ div.tool,
     height: 24rem;
   }
 
+  /* Workspace: one short bar with Home, the status and the actions. The
+     title below already names the workspace and the Details card names
+     the repository, so the rest of the breadcrumb is hidden. */
+  .workspace .page-head {
+    flex-wrap: nowrap;
+  }
+
+  .workspace .crumbs {
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+
+  .workspace .crumbs > :not(.link, .chip) {
+    display: none;
+  }
+
+  .workspace .crumbs .link::before {
+    content: "\2039  ";
+  }
+
+  .workspace .actions {
+    flex-wrap: nowrap;
+  }
+
+  .ws-title {
+    margin-top: 0;
+  }
+
+  .ws-title h1 {
+    font-size: 19px;
+  }
+
+  /* The message box stays in view above the bottom menu while you read
+     the agent's output. Keyboard hints mean nothing on a touch screen. */
+  /* clip, unlike hidden, keeps the rounded corners without stopping the
+     message box from sticking. */
+  .agent {
+    overflow: clip;
+  }
+
+  .agent,
+  .chat,
+  .composer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .composer {
+    position: sticky;
+    bottom: calc(66px + env(safe-area-inset-bottom));
+    z-index: 2;
+    background: var(--surface);
+  }
+
+  .composer .hint {
+    display: none;
+  }
+
+  /* Model and Mode share one line. */
+  .chat-pickers {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .chat-pickers label {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .chat-pickers select {
+    flex: 1;
+    min-width: 0;
+  }
+
   .more {
     padding-left: 24px;
   }
