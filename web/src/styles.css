@@ -2039,6 +2039,27 @@ div.tool,
 
 /* Phone: the menu moves to the bottom, pages take the full width. */
 @media (max-width: 48rem) {
+  /* Touch sizes: 16px text stops iPhone Safari zooming in on a text
+     box, and 44px is the smallest comfortable tap target. */
+  input:not([type="checkbox"], [type="radio"]),
+  textarea,
+  select,
+  .palette > input[aria-label] {
+    font-size: 16px;
+  }
+
+  button:not(.link),
+  select,
+  input:not([type="checkbox"], [type="radio"]) {
+    min-height: 44px;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    width: 20px;
+    height: 20px;
+  }
+
   .shell {
     flex-direction: column;
   }
