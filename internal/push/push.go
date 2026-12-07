@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/tessaly-dev/tessaly/internal/events"
+	"github.com/tessaly-dev/tessaly/internal/secret"
 	"github.com/tessaly-dev/tessaly/internal/store"
 )
 
@@ -62,7 +63,9 @@ type Message struct {
 // Notifier sends notifications for events on the bus.
 type Notifier struct {
 	Store *store.Store
-	Bus   *events.Bus
+	// Secrets keeps the VAPID private key.
+	Secrets secret.Store
+	Bus     *events.Bus
 	// Subject is the contact the VAPID token names for the push service.
 	Subject string
 	// Client posts to push services. It must not follow redirects.
@@ -76,10 +79,15 @@ type Notifier struct {
 	now   func() time.Time
 }
 
+// KeyName is the name the VAPID private key is saved under in the secret
+// store.
+const KeyName = "push-vapid-key"
+
 // New returns a Notifier with a client that never follows redirects.
-func New(s *store.Store, bus *events.Bus, subject string, extra *url.URL) *Notifier {
+func New(s *store.Store, secrets secret.Store, bus *events.Bus, subject string, extra *url.URL) *Notifier {
 	return &Notifier{
 		Store:   s,
+		Secrets: secrets,
 		Bus:     bus,
 		Subject: subject,
 		Extra:   extra,
@@ -144,24 +152,41 @@ func CheckKeys(p256dh, auth string) error {
 	return err
 }
 
-// Keys returns the VAPID key pair, making and saving it on first use.
+// Keys returns the VAPID key pair, making and saving it on first use. The
+// private key lives in the secret store. A key an older build left in the
+// settings table moves there, so browsers stay subscribed.
 func (n *Notifier) Keys(ctx context.Context) (Keys, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if n.keys != nil {
 		return *n.keys, nil
 	}
-	saved, err := n.Store.PushKey(ctx)
+	saved, err := n.Secrets.Get(ctx, KeyName)
 	if err != nil {
 		return Keys{}, err
 	}
+	old := ""
+	if saved == "" {
+		if old, err = n.Store.OldPushKey(ctx); err != nil {
+			return Keys{}, err
+		}
+	}
 	var k Keys
-	if saved != "" {
+	switch {
+	case saved != "":
 		k, err = ParseKeys(saved)
-	} else {
+	case old != "":
+		k, err = ParseKeys(old)
+		if err == nil {
+			err = n.Secrets.Set(ctx, KeyName, k.String())
+		}
+		if err == nil {
+			err = n.Store.DeleteOldPushKey(ctx)
+		}
+	default:
 		k, err = NewKeys()
 		if err == nil {
-			err = n.Store.SetPushKey(ctx, k.String())
+			err = n.Secrets.Set(ctx, KeyName, k.String())
 		}
 	}
 	if err != nil {

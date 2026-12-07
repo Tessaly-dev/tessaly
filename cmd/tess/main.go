@@ -269,7 +269,8 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "tess serve: %v\n", err)
 		return 1
 	}
-	notifier := push.New(db, bus, pushSubject(public), pushService)
+	secrets := secret.Local{Dir: filepath.Join(home, "secrets"), NoKeychain: os.Getenv(secret.KeychainEnv) == "off"}
+	notifier := push.New(db, secrets, bus, pushSubject(public), pushService)
 	go notifier.Run(ctx)
 
 	linearURL, err := linear.URLFromEnv()
@@ -277,7 +278,6 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "tess serve: %v\n", err)
 		return 1
 	}
-	secrets := secret.Local{Dir: filepath.Join(home, "secrets"), NoKeychain: os.Getenv(secret.KeychainEnv) == "off"}
 
 	cfg := server.Config{
 		Port:       *port,

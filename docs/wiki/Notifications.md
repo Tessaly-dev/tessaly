@@ -6,7 +6,7 @@ How push notifications work. For what users see and how to turn them on, see [No
 
 Tessaly uses the browser's own Web Push. The daemon sends each message straight to the push service of the browser that asked for it (Google's for Chrome, Mozilla's for Firefox, Apple's for Safari, Microsoft's for Edge on Windows), and the push service hands it to the browser. Nothing goes through a server run by the project.
 
-- **Keys.** `internal/push` makes a VAPID key pair (RFC 8292, P-256) the first time anyone opens the Notifications settings or a message goes out. The private key lives in the `settings` table of `tessaly.db` as `push_vapid_key`. Deleting that row makes a new pair, and every browser must turn notifications on again.
+- **Keys.** `internal/push` makes a VAPID key pair (RFC 8292, P-256) the first time anyone opens the Notifications settings or a message goes out. The private key lives in the secret store (see [Secrets](Secrets)) as `push-vapid-key`. Builds before v0.4.0 shipped kept it in the `settings` table as `push_vapid_key`, and `Keys` moves it on first use. Deleting the secret makes a new pair, and every browser must turn notifications on again.
 - **Encryption.** Each message is encrypted for one browser with its `p256dh` and `auth` keys (RFC 8291, `aes128gcm`). The push service sees only ciphertext. `TestEncryptRFC8291` checks the example in the RFC.
 - **Allowed hosts.** The daemon only posts to `https` URLs on `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `*.push.apple.com` and `*.notify.windows.com`. It checks when a browser subscribes and again before each send, and follows no redirects.
 

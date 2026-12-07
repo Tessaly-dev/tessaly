@@ -19,17 +19,19 @@ type PushSubscription struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
-// pushKey is the settings row that holds the VAPID private key.
-const pushKey = "push_vapid_key"
+// oldPushKey is the settings row where v0.4.0 nightlies kept the VAPID
+// private key. The key now lives in the secret store.
+const oldPushKey = "push_vapid_key"
 
-// PushKey returns the saved VAPID private key, or "" if there is none yet.
-func (s *Store) PushKey(ctx context.Context) (string, error) {
-	return s.setting(ctx, pushKey)
+// OldPushKey returns a VAPID private key left in the settings table by an
+// older build, or "".
+func (s *Store) OldPushKey(ctx context.Context) (string, error) {
+	return s.setting(ctx, oldPushKey)
 }
 
-// SetPushKey saves the VAPID private key.
-func (s *Store) SetPushKey(ctx context.Context, key string) error {
-	return s.setSetting(ctx, pushKey, key)
+// DeleteOldPushKey removes that key, once it is in the secret store.
+func (s *Store) DeleteOldPushKey(ctx context.Context) error {
+	return s.setSetting(ctx, oldPushKey, "")
 }
 
 // AddPushSubscription saves p, or updates the keys and label of the

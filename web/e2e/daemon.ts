@@ -57,7 +57,9 @@ export async function startDaemon(
   git("commit", "-q", "--allow-empty", "-m", "first");
 
   const url = `http://127.0.0.1:${port}`;
-  const daemonEnv = { TESSALY_UPDATE_URL: "http://127.0.0.1:1/no-update-checks-in-e2e", ...env };
+  // Secrets stay in files under the test home, so a run never touches the
+  // keychain entries of the Tessaly you use day to day.
+  const daemonEnv = { TESSALY_UPDATE_URL: "http://127.0.0.1:1/no-update-checks-in-e2e", TESSALY_KEYCHAIN: "off", ...env };
   let proc = await serve(port, home, url, daemonEnv);
   const token = readFileSync(path.join(home, "token"), "utf8").trim();
 
