@@ -30,9 +30,19 @@ describe("workspacesApi", () => {
     });
   });
 
+  it("sends a pull request to start from", async () => {
+    const fetcher = reply(201, { id: 1 });
+    await workspacesApi(fetcher).create(3, "pr-7", { pr: 7 });
+    expect(fetcher).toHaveBeenCalledWith("/api/v1/workspaces", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ repoId: 3, name: "pr-7", pr: 7 }),
+    });
+  });
+
   it("sends the base branch only when one is picked", async () => {
     const fetcher = reply(201, { id: 1 });
-    await workspacesApi(fetcher).create(3, "fix", "origin/release");
+    await workspacesApi(fetcher).create(3, "fix", { base: "origin/release" });
     expect(fetcher).toHaveBeenCalledWith("/api/v1/workspaces", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

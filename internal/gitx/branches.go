@@ -5,6 +5,7 @@ package gitx
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 )
 
@@ -86,4 +87,38 @@ func TargetBranch(base string, remoteBranch bool, remote string) string {
 		return ""
 	}
 	return name
+}
+
+// ErrBadBranchName means a name is not one git takes for a branch.
+var ErrBadBranchName = errors.New("not a valid branch name")
+
+// CheckBranchName asks git whether name is a valid branch name. Names
+// that start with "-" are refused too, so none can be read as an option.
+func CheckBranchName(ctx context.Context, dir, name string) error {
+	if name == "" || strings.HasPrefix(name, "-") {
+		return ErrBadBranchName
+	}
+	// The argument starts with "refs/", so it cannot be read as an option.
+	if _, err := run(ctx, dir, "check-ref-format", "refs/heads/"+name); err != nil {
+		return ErrBadBranchName
+	}
+	return nil
+}
+
+// FetchPull fetches GitHub pull request number from remote into the repo,
+// without making a ref for it, and checks that commit, the head the code
+// host reported, is now there. If the pull request moved on since, the
+// commit may be missing, and FetchPull says to try again.
+func FetchPull(ctx context.Context, repo, remote string, number int, commit string) error {
+	if number < 1 || !commitRE.MatchString(commit) {
+		return errors.New("bad pull request number or commit")
+	}
+	if _, err := runOpts(ctx, repo, opts{timeout: pushTimeout}, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head",
+		"--", remote, "refs/pull/"+strconv.Itoa(number)+"/head"); err != nil {
+		return err
+	}
+	if _, err := run(ctx, repo, "cat-file", "-e", commit+"^{commit}"); err != nil {
+		return errors.New("the pull request changed while Tessaly fetched it. Try again")
+	}
+	return nil
 }

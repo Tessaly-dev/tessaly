@@ -290,6 +290,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		Agents:     settings.Agents,
 		Forge:      host,
 		Issues:     host,
+		Changes:    host,
 		Secrets:    secrets,
 		LinearURL:  linearURL,
 		Checks:     watcher,

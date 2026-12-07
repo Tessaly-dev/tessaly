@@ -19,6 +19,7 @@ type workspaceHandlers struct {
 	store   *store.Store
 	manager *workspace.Manager
 	forge   forge.CodeHost
+	changes forge.Changes
 	checks  *checks.Watcher
 }
 
@@ -59,6 +60,9 @@ func (h workspaceHandlers) create(w http.ResponseWriter, r *http.Request) {
 		// Base is the branch to start from, as GET .../branches lists
 		// it. Empty means the repo's HEAD.
 		Base string `json:"base"`
+		// PR is the number of an open pull request to start from. Only
+		// one of Base and PR may be set.
+		PR int `json:"pr"`
 	}
 	if !readJSON(w, r, &body) {
 		return
@@ -73,12 +77,32 @@ func (h workspaceHandlers) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ws, err := h.manager.CreateFrom(r.Context(), repo, body.Name, body.Base)
+	var ws store.Workspace
 	switch {
-	case errors.Is(err, workspace.ErrBadSlug), errors.Is(err, workspace.ErrNoBase):
+	case body.PR != 0 && body.Base != "":
+		writeError(w, http.StatusBadRequest, "pick a base branch or a pull request, not both")
+		return
+	case body.PR != 0:
+		if h.changes == nil {
+			writeError(w, http.StatusConflict, forge.ErrUnsupported.Error())
+			return
+		}
+		ch, cerr := h.changes.Change(r.Context(), repo.Path, body.PR)
+		if cerr != nil {
+			issueHandlers{}.fail(w, cerr)
+			return
+		}
+		ws, err = h.manager.CreateFromChange(r.Context(), repo, body.Name, ch)
+	default:
+		ws, err = h.manager.CreateFrom(r.Context(), repo, body.Name, body.Base)
+	}
+	switch {
+	case errors.Is(err, workspace.ErrBadSlug), errors.Is(err, workspace.ErrNoBase), errors.Is(err, gitx.ErrBadBranchName):
 		writeError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, workspace.ErrBranchExists):
 		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, workspace.ErrFetch):
+		issueHandlers{}.fail(w, err)
 	case errors.Is(err, store.ErrExists):
 		writeError(w, http.StatusConflict, "this repository already has a workspace with this name")
 	case err != nil:

@@ -34,8 +34,17 @@ func CommitAll(ctx context.Context, dir, message string) error {
 // Push pushes branch from the repo at dir to the same name on remote and
 // sets it as the upstream. It never forces.
 func Push(ctx context.Context, dir, remote, branch string) error {
-	ref := "refs/heads/" + branch
-	_, err := runOpts(ctx, dir, opts{timeout: pushTimeout}, "push", "--quiet", "--set-upstream", "--", remote, ref+":"+ref)
+	return PushTo(ctx, dir, remote, branch, branch)
+}
+
+// PushTo pushes branch from the repo at dir to the branch target on
+// remote and sets it as the upstream. It never forces, so it fails when
+// target has commits that branch does not.
+func PushTo(ctx context.Context, dir, remote, branch, target string) error {
+	if err := CheckBranchName(ctx, dir, target); err != nil {
+		return err
+	}
+	_, err := runOpts(ctx, dir, opts{timeout: pushTimeout}, "push", "--quiet", "--set-upstream", "--", remote, "refs/heads/"+branch+":refs/heads/"+target)
 	return err
 }
 
