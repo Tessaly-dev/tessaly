@@ -57,6 +57,38 @@ func (a *Auto) ChangeStatus(ctx context.Context, dir, changeURL string) (ChangeS
 	return h.ChangeStatus(ctx, dir, changeURL)
 }
 
+// Issues lists open issues from the repo's tracker.
+func (a *Auto) Issues(ctx context.Context, dir, query string) ([]Issue, error) {
+	t, err := a.TrackerFor(ctx, dir)
+	if err != nil {
+		return nil, err
+	}
+	return t.Issues(ctx, dir, query)
+}
+
+// Issue reads one issue from the repo's tracker.
+func (a *Auto) Issue(ctx context.Context, dir, ref string) (Issue, error) {
+	t, err := a.TrackerFor(ctx, dir)
+	if err != nil {
+		return Issue{}, err
+	}
+	return t.Issue(ctx, dir, ref)
+}
+
+// TrackerFor returns the issue tracker of the repo at dir. Today that is
+// the code host's own, when it has one.
+func (a *Auto) TrackerFor(ctx context.Context, dir string) (Tracker, error) {
+	h, err := a.For(ctx, dir)
+	if err != nil {
+		return nil, err
+	}
+	t, ok := h.(Tracker)
+	if !ok {
+		return nil, fmt.Errorf("%w: this code host has no issues Tessaly can read", ErrUnsupported)
+	}
+	return t, nil
+}
+
 // For returns the provider for the repo at dir, or an error that wraps
 // ErrUnsupported and says why.
 func (a *Auto) For(ctx context.Context, dir string) (CodeHost, error) {

@@ -1112,6 +1112,64 @@ kbd {
   background: color-mix(in srgb, var(--accent) 8%, var(--surface));
 }
 
+.start-issue {
+  align-self: flex-start;
+  margin: 6px 0;
+}
+
+.issue-chip {
+  margin: 6px 0;
+  font-size: 13px;
+}
+
+.issue-picker {
+  display: grid;
+  gap: 8px;
+  margin: 6px 0 10px;
+}
+
+.issue-search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.issue-search input {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.issue-list {
+  max-height: 16rem;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.issue-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+button.issue-row {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  text-align: left;
+  font-weight: 400;
+  white-space: normal;
+}
+
+button.issue-row:hover {
+  background: var(--hover);
+}
+
 .more {
   padding: 16px 24px 16px 68px;
   border-bottom: 1px solid var(--line);
