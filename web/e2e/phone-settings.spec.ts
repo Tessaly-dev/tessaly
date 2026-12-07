@@ -31,9 +31,12 @@ test("on a phone, settings sections sit in one row you swipe", async ({ page }) 
 
 test("on a touch screen, the command bar hides its keyboard hints", async ({ page }) => {
   await page.goto(`${daemon.url}/#token=${daemon.token}`);
-  await expect(page.getByRole("navigation", { name: "Main menu" })).toBeAttached();
-  await page.keyboard.press("Control+k");
   const bar = page.getByRole("dialog", { name: "Command bar" });
+  // The shortcut works once the app has loaded, so try until it opens.
+  await expect(async () => {
+    await page.keyboard.press("Control+k");
+    await expect(bar).toBeVisible({ timeout: 1_000 });
+  }).toPass();
   await expect(bar.getByRole("option", { name: /New workspace/ })).toBeVisible();
   await expect(bar.locator("kbd").first()).toBeHidden();
   await expect(bar.getByText("to move")).toBeHidden();
