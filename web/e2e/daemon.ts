@@ -26,12 +26,17 @@ export const binary = path.resolve(import.meta.dirname, "../../bin/tess");
 //
 // Update checks go to a closed port unless env sets TESSALY_UPDATE_URL, so
 // no test asks GitHub for releases.
+//
+// Each spec uses its own port from 27900 up. Ports from 32768 up are where
+// Linux and macOS pick random ports for connections and listen(0), so a
+// fixed port there is sometimes taken already and the daemon cannot start.
 export async function startDaemon(
   port: number,
   extraConfig = "",
   env: Record<string, string> = {},
   agents = true,
 ): Promise<Daemon> {
+  if (port < 1024 || port >= 32_768) throw new Error(`port ${port} is in the range the OS hands out at random. Use one from 27900 up`);
   if (!existsSync(binary)) throw new Error(`${binary} not found. Run "make build" first.`);
   const root = mkdtempSync(path.join(tmpdir(), "tess-e2e-"));
   const home = path.join(root, "home");

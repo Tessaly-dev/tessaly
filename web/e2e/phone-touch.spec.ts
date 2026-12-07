@@ -6,7 +6,7 @@ import { addRepo } from "./ui";
 let daemon: Daemon;
 
 test.beforeAll(async () => {
-  daemon = await startDaemon(47_930);
+  daemon = await startDaemon(27_930);
 });
 
 test.afterAll(async () => {

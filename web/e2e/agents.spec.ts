@@ -17,7 +17,7 @@ test.beforeAll(async () => {
   const claude = path.join(bin, "claude");
   writeFileSync(claude, '#!/bin/sh\nfor a; do last="$a"; done\necho "fake claude: $last"\nexec cat\n');
   chmodSync(claude, 0o755);
-  daemon = await startDaemon(47_908, "", { PATH: `${bin}:${process.env.PATH ?? ""}` }, false);
+  daemon = await startDaemon(27_908, "", { PATH: `${bin}:${process.env.PATH ?? ""}` }, false);
 });
 
 test.afterAll(async () => {

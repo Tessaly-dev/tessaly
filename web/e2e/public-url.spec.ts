@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { startDaemon, type Daemon } from "./daemon";
 import { addRepo, newWorkspace, settings } from "./ui";
 
-const port = 47_906;
+const port = 27_906;
 const publicURL = `http://tess.test:${port}`;
 let daemon: Daemon;
 

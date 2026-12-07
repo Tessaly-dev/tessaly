@@ -29,7 +29,7 @@ test.beforeAll(async () => {
     { mode: 0o700 },
   );
   process.env.PATH = `${fakeBin}${path.delimiter}${savedPath}`;
-  daemon = await startDaemon(47_915);
+  daemon = await startDaemon(27_920);
 });
 
 test.afterAll(async () => {

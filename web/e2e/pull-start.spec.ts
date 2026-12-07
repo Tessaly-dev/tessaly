@@ -25,7 +25,7 @@ test.beforeAll(async () => {
   scratch = mkdtempSync(path.join(tmpdir(), "tess-e2e-pr-"));
   // The daemon finds gh on its PATH, so set it first. gh is written below.
   process.env.PATH = `${scratch}${path.delimiter}${savedPath}`;
-  daemon = await startDaemon(47_918);
+  daemon = await startDaemon(27_918);
 
   git(daemon.repo, "switch", "-q", "-c", "feature");
   writeFileSync(path.join(daemon.repo, "FEATURE"), "");

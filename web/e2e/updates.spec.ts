@@ -32,7 +32,7 @@ test.beforeAll(async () => {
   });
   await new Promise<void>((resolve) => releases.listen(0, "127.0.0.1", resolve));
   const { port } = releases.address() as AddressInfo;
-  daemon = await startDaemon(47_907, "", { TESSALY_UPDATE_URL: `http://127.0.0.1:${port}` });
+  daemon = await startDaemon(27_907, "", { TESSALY_UPDATE_URL: `http://127.0.0.1:${port}` });
 });
 
 test.afterAll(async () => {
