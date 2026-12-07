@@ -68,6 +68,7 @@ func testConfig(t *testing.T, port int, ui fstest.MapFS) Config {
 		Workspaces:  manager,
 		Checkpoints: taker,
 		Checks:      checks.New(db, fakeForge{}, time.Hour),
+		Secrets:     &memSecrets{},
 		Updates:     updates.New(updates.Options{Current: "v0.1.0", URL: "http://127.0.0.1:1/none", Settings: db}),
 		Agents: map[string]config.Agent{
 			"echo":  {Command: []string{"printf", "said: %s\\n", "{prompt}"}},

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { IssuePicker } from "./IssuePicker";
 import { issuesApi, type IssueDetail, type IssuesApi } from "./issuesApi";
 import type { Repo } from "./reposApi";
@@ -30,6 +30,15 @@ export function NewWorkspace({ repos, agents, api, onCreated, onCancel, onAddRep
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
   const [issue, setIssue] = useState<IssueDetail | null>(null);
+  const [linear, setLinear] = useState(false);
+
+  // Offer Linear only when its extension is on and has a key.
+  useEffect(() => {
+    issues.linear().then(
+      (s) => setLinear(s.enabled && s.hasKey),
+      () => setLinear(false),
+    );
+  }, [issues]);
 
   const repo = repos.find((r) => r.name === repoName) ?? pick(repos, "repo");
   const agent = agents.find((a) => a.name === agentName) ?? pick(agents, "agent");
@@ -125,7 +134,7 @@ export function NewWorkspace({ repos, agents, api, onCreated, onCancel, onAddRep
                   </button>
                 )
               )}
-              {picking && repo && <IssuePicker repoId={repo.id} api={issues} onPick={pickIssue} onClose={() => setPicking(false)} />}
+              {picking && repo && <IssuePicker repoId={repo.id} linear={linear} api={issues} onPick={pickIssue} onClose={() => setPicking(false)} />}
               <textarea
                 id="new-task"
                 aria-describedby="new-task-hint"

@@ -9,7 +9,7 @@ export async function go(page: Page, name: "Home" | "Repositories" | "Settings")
 }
 
 // settings opens a section of Settings.
-export async function settings(page: Page, section: "Agents" | "Model prices" | "Sign-in and passkeys" | "Updates") {
+export async function settings(page: Page, section: "Agents" | "Extensions" | "Model prices" | "Sign-in and passkeys" | "Updates") {
   await go(page, "Settings");
   await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: section }).click();
 }
