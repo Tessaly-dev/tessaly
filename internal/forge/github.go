@@ -209,3 +209,63 @@ func (g GitHub) run(ctx context.Context, dir, stdin string, must bool, args ...s
 	}
 	return strings.TrimSpace(stdout.String()), nil
 }
+
+// ghIssue is an issue as gh prints it.
+type ghIssue struct {
+	Number int    `json:"number"`
+	Title  string `json:"title"`
+	URL    string `json:"url"`
+	Body   string `json:"body"`
+}
+
+func (i ghIssue) issue() Issue {
+	n := fmt.Sprint(i.Number)
+	return Issue{Ref: n, Label: "#" + n, Title: i.Title, URL: i.URL, Body: i.Body}
+}
+
+// issueRE is a GitHub issue number.
+var issueRE = regexp.MustCompile(`^[1-9][0-9]{0,9}$`)
+
+// Issues runs gh issue list for the repo's open issues. The query goes in
+// as one --search= argument, so it cannot be read as a flag.
+func (g GitHub) Issues(ctx context.Context, dir, query string) ([]Issue, error) {
+	args := []string{"issue", "list", "--state=open", fmt.Sprintf("--limit=%d", maxIssues), "--json=number,title,url"}
+	if q := strings.TrimSpace(clip(query, maxQuery)); q != "" {
+		args = append(args, "--search="+q)
+	}
+	out, err := g.run(ctx, dir, "", true, args...)
+	if err != nil {
+		return nil, err
+	}
+	var raw []ghIssue
+	if err := json.Unmarshal([]byte(out), &raw); err != nil {
+		return nil, fmt.Errorf("gh issue list: bad output: %w", err)
+	}
+	list := []Issue{}
+	for _, r := range raw {
+		if len(list) == maxIssues {
+			break
+		}
+		if is, err := cleanIssue(r.issue(), false); err == nil {
+			list = append(list, is)
+		}
+	}
+	return list, nil
+}
+
+// Issue runs gh issue view for one issue by number.
+func (g GitHub) Issue(ctx context.Context, dir, ref string) (Issue, error) {
+	ref = strings.TrimPrefix(strings.TrimSpace(ref), "#")
+	if !issueRE.MatchString(ref) {
+		return Issue{}, ErrBadRef
+	}
+	out, err := g.run(ctx, dir, "", true, "issue", "view", "--json=number,title,url,body", "--", ref)
+	if err != nil {
+		return Issue{}, err
+	}
+	var raw ghIssue
+	if err := json.Unmarshal([]byte(out), &raw); err != nil {
+		return Issue{}, fmt.Errorf("gh issue view: bad output: %w", err)
+	}
+	return cleanIssue(raw.issue(), true)
+}

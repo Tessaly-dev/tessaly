@@ -85,6 +85,8 @@ type Config struct {
 	Agents map[string]config.Agent
 	// Forge is the code host that opens pull requests.
 	Forge forge.CodeHost
+	// Issues reads issues to start workspaces from.
+	Issues forge.Tracker
 	// Checks keeps the status of pull requests.
 	Checks *checks.Watcher
 	// Updates looks for new Tessaly releases.
@@ -122,6 +124,9 @@ func Handler(cfg Config) http.Handler {
 	api.HandleFunc("GET /api/v1/repos", repos.list)
 	api.HandleFunc("POST /api/v1/repos", repos.add)
 	api.HandleFunc("DELETE /api/v1/repos/{id}", repos.remove)
+	issues := issueHandlers{store: cfg.Store, tracker: cfg.Issues}
+	api.HandleFunc("GET /api/v1/repos/{id}/issues", issues.list)
+	api.HandleFunc("GET /api/v1/repos/{id}/issues/{ref}", issues.get)
 	ws := workspaceHandlers{store: cfg.Store, manager: cfg.Workspaces, forge: cfg.Forge, checks: cfg.Checks}
 	api.HandleFunc("GET /api/v1/workspaces", ws.list)
 	api.HandleFunc("POST /api/v1/workspaces", ws.create)
