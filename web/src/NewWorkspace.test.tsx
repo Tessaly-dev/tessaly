@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { IssuesApi } from "./issuesApi";
 import { NewWorkspace } from "./NewWorkspace";
 import { remember } from "./remember";
 import type { Agent, Workspace, WorkspacesApi } from "./workspaces";
@@ -90,5 +91,55 @@ describe("NewWorkspace", () => {
   it("asks for a repository first", () => {
     renderNew(fakeApi().api, []);
     expect(screen.getByRole("button", { name: "Add a repository" })).toBeTruthy();
+  });
+});
+
+describe("NewWorkspace issues", () => {
+  it("fills the task and name from an issue, and starts the agent with the issue prompt", async () => {
+    remember("repo", "web");
+    const { api, calls } = fakeApi();
+    const asked: string[] = [];
+    const issues: IssuesApi = {
+      list: async (repoId, q) => {
+        asked.push(`list ${repoId} ${q}`);
+        return [{ ref: "12", label: "#12", title: "Fix the login loop now please", url: "https://github.com/a/b/issues/12" }];
+      },
+      get: async (repoId, ref) => {
+        asked.push(`get ${repoId} ${ref}`);
+        return { ref, label: "#12", title: "Fix the login loop now please", url: "https://github.com/a/b/issues/12", prompt: "PROMPT" };
+      },
+    };
+    render(
+      <NewWorkspace repos={repos} agents={agents} api={api} issues={issues} onCreated={vi.fn()} onCancel={vi.fn()} onAddRepo={vi.fn()} onSetUpAgents={vi.fn()} />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Start from an issue" }));
+    fireEvent.change(await screen.findByLabelText("Search issues"), { target: { value: "login" } });
+    fireEvent.keyDown(screen.getByLabelText("Search issues"), { key: "Enter" });
+    await waitFor(() => expect(asked).toContain("list 2 login"));
+    fireEvent.click(await screen.findByRole("button", { name: /#12 Fix the login loop/ }));
+
+    await waitFor(() => expect((screen.getByLabelText("What should the agent do?") as HTMLTextAreaElement).value).toBe("PROMPT"));
+    expect(asked).toEqual(["list 2 ", "list 2 login", "get 2 12"]);
+    expect(screen.getByRole("link", { name: "#12" }).getAttribute("href")).toBe("https://github.com/a/b/issues/12");
+    expect((screen.getByLabelText("Workspace name") as HTMLInputElement).value).toBe("12-fix-the-login-loop");
+
+    fireEvent.click(screen.getByRole("button", { name: "Create and start agent" }));
+    await waitFor(() => expect(calls).toEqual(["create 2 12-fix-the-login-loop", "start 9 claude PROMPT"]));
+  });
+
+  it("shows why issues cannot be listed, and clears an issue", async () => {
+    const { api } = fakeApi();
+    const issues: IssuesApi = {
+      list: async () => Promise.reject(new Error("only GitHub repos are supported for now")),
+      get: async () => Promise.reject(new Error("unused")),
+    };
+    render(
+      <NewWorkspace repos={repos} agents={agents} api={api} issues={issues} onCreated={vi.fn()} onCancel={vi.fn()} onAddRepo={vi.fn()} onSetUpAgents={vi.fn()} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Start from an issue" }));
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "only GitHub repos are supported for now");
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("group", { name: "Open issues" })).toBeNull();
   });
 });

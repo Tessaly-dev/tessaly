@@ -15,6 +15,8 @@ Creating a workspace:
 
 The repo needs at least one commit.
 
+The new workspace page can start from an issue: **Start from an issue** lists the repo's open issues, and picking one fills in the task and the name. See [Pull requests: Issues](Pull-requests#issues) for how issues are read and why their text is marked as untrusted.
+
 ## States
 
 | State | Meaning |
