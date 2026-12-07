@@ -5,7 +5,6 @@ package server
 import (
 	"errors"
 	"net/http"
-	"strconv"
 
 	"github.com/tessaly-dev/tessaly/internal/scripts"
 	"github.com/tessaly-dev/tessaly/internal/store"
@@ -34,22 +33,6 @@ type scriptsView struct {
 	Error string `json:"error,omitempty"`
 }
 
-func (h scriptHandlers) repo(w http.ResponseWriter, r *http.Request) (store.Repo, bool) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err == nil {
-		repo, err := h.store.Repo(r.Context(), id)
-		if err == nil {
-			return repo, true
-		}
-		if !errors.Is(err, store.ErrNotFound) {
-			serverError(w, err)
-			return store.Repo{}, false
-		}
-	}
-	writeError(w, http.StatusNotFound, "no such repository")
-	return store.Repo{}, false
-}
-
 func (h scriptHandlers) view(w http.ResponseWriter, r *http.Request, repo store.Repo) {
 	f, trusted, err := h.ws.manager.LoadScripts(r.Context(), repo)
 	switch {
@@ -64,14 +47,14 @@ func (h scriptHandlers) view(w http.ResponseWriter, r *http.Request, repo store.
 }
 
 func (h scriptHandlers) get(w http.ResponseWriter, r *http.Request) {
-	if repo, ok := h.repo(w, r); ok {
+	if repo, ok := findRepo(w, r, h.store); ok {
 		h.view(w, r, repo)
 	}
 }
 
 // save writes the scripts file from the UI and trusts it, since you wrote it.
 func (h scriptHandlers) save(w http.ResponseWriter, r *http.Request) {
-	repo, ok := h.repo(w, r)
+	repo, ok := findRepo(w, r, h.store)
 	var body scripts.Scripts
 	if !ok || !readJSON(w, r, &body) {
 		return
@@ -91,7 +74,7 @@ func (h scriptHandlers) save(w http.ResponseWriter, r *http.Request) {
 // trust trusts the scripts file, but only the content you reviewed: hash
 // must match the file as it is now.
 func (h scriptHandlers) trust(w http.ResponseWriter, r *http.Request) {
-	repo, ok := h.repo(w, r)
+	repo, ok := findRepo(w, r, h.store)
 	var body struct {
 		Hash string `json:"hash"`
 	}

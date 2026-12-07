@@ -92,18 +92,8 @@ func (h repoHandlers) remove(w http.ResponseWriter, r *http.Request) {
 // HEAD is on, for picking a new workspace's base. It reads only what git
 // has locally and never fetches.
 func (h repoHandlers) branches(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
-		writeError(w, http.StatusNotFound, "no such repository")
-		return
-	}
-	repo, err := h.store.Repo(r.Context(), id)
-	if errors.Is(err, store.ErrNotFound) {
-		writeError(w, http.StatusNotFound, "no such repository")
-		return
-	}
-	if err != nil {
-		serverError(w, err)
+	repo, ok := findRepo(w, r, h.store)
+	if !ok {
 		return
 	}
 	current, list, err := gitx.Branches(r.Context(), repo.Path)

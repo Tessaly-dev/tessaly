@@ -17,7 +17,7 @@ type pullHandlers struct {
 // list returns the repo's open pull requests, narrowed by the q search,
 // for starting a workspace from one.
 func (h pullHandlers) list(w http.ResponseWriter, r *http.Request) {
-	repo, ok := issueHandlers{store: h.store}.repo(w, r)
+	repo, ok := findRepo(w, r, h.store)
 	if !ok {
 		return
 	}
@@ -27,7 +27,7 @@ func (h pullHandlers) list(w http.ResponseWriter, r *http.Request) {
 	}
 	list, err := h.changes.OpenChanges(r.Context(), repo.Path, r.URL.Query().Get("q"))
 	if err != nil {
-		issueHandlers{}.fail(w, err)
+		forgeError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, list)
