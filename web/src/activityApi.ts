@@ -38,6 +38,7 @@ export const kindLabels: Record<string, string> = {
   "agent.exited": "Agent exited",
   "agent.tool": "Tool",
   "agent.turn": "Turn ended",
+  "agent.permissions": "Permissions changed",
   "checkpoint.taken": "Checkpoint",
   "checkpoint.restored": "Checkpoint restored",
   "pr.opened": "Pull request opened",

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useEffect, useState, type FormEvent } from "react";
 import { IssuePicker } from "./IssuePicker";
+import { ModeSelect } from "./Permissions";
+import { modeLabel, permissionsApi, type PermissionMode, type PermissionsApi } from "./permissionsApi";
 import { issuesApi, type IssueDetail, type IssuesApi } from "./issuesApi";
 import { SearchPicker } from "./SearchPicker";
 import { listBranches, listPulls, type Branches, type ListBranches, type ListPulls, type Pull, type Repo } from "./reposApi";
@@ -19,12 +21,15 @@ type Props = {
   issues?: IssuesApi;
   branches?: ListBranches;
   pulls?: ListPulls;
+  permissions?: PermissionsApi;
+  // confirm asks for a fresh passkey check when you have a passkey.
+  confirm?: () => Promise<void>;
 };
 
 // NewWorkspace creates a workspace from a task, and starts its agent on it.
 // The name and branch come from the task, and can be changed under More
 // options. The repository and agent default to the ones used last.
-export function NewWorkspace({ repos, agents, api, onCreated, onCancel, onAddRepo, onSetUpAgents, issues = defaultIssues, branches = defaultBranches, pulls = defaultPulls }: Props) {
+export function NewWorkspace({ repos, agents, api, onCreated, onCancel, onAddRepo, onSetUpAgents, issues = defaultIssues, branches = defaultBranches, pulls = defaultPulls, permissions = defaultPermissions, confirm }: Props) {
   const [task, setTask] = useState("");
   const [repoName, setRepoName] = useState("");
   const [agentName, setAgentName] = useState("");
@@ -38,6 +43,12 @@ export function NewWorkspace({ repos, agents, api, onCreated, onCancel, onAddRep
   const [branchList, setBranchList] = useState<Branches | null>(null);
   const [pull, setPull] = useState<Pull | null>(null);
   const [pickingPull, setPickingPull] = useState(false);
+  const [mode, setMode] = useState<PermissionMode | "">("");
+  const [defaultMode, setDefaultMode] = useState<PermissionMode | null>(null);
+
+  useEffect(() => {
+    permissions.getDefault().then(setDefaultMode, () => setDefaultMode(null));
+  }, [permissions]);
 
   // Offer Linear only when its extension is on and has a key.
   useEffect(() => {
@@ -109,7 +120,10 @@ export function NewWorkspace({ repos, agents, api, onCreated, onCancel, onAddRep
     setBusy(true);
     setError(null);
     try {
-      const ws = await api.create(repo.id, slug, pull ? { pr: pull.number } : base ? { base } : undefined);
+      // Full access needs a fresh passkey, unless it is your default.
+      if (mode === "full" && defaultMode !== "full") await confirm?.();
+      const from = pull ? { pr: pull.number } : base ? { base } : undefined;
+      const ws = await api.create(repo.id, slug, mode ? { ...from, permissionMode: mode } : from);
       remember("repo", repo.name);
       if (start && agent) {
         remember("agent", agent.name);
@@ -249,6 +263,7 @@ export function NewWorkspace({ repos, agents, api, onCreated, onCancel, onAddRep
                     from <code>{pull ? `#${pull.number}` : base}</code>
                   </>
                 )}
+                {mode && <>, {modeLabel(mode).toLowerCase()}</>}
               </span>
             </summary>
             <label>
@@ -313,6 +328,7 @@ export function NewWorkspace({ repos, agents, api, onCreated, onCancel, onAddRep
                 )}
               </>
             )}
+            <ModeSelect label="Permissions" value={mode} onChange={setMode} empty={`Default (${modeLabel(defaultMode ?? "supervised")})`} />
           </details>
           {error && (
             <p role="alert" className="pad-x">
@@ -344,3 +360,4 @@ function pullName(p: Pull) {
 const defaultIssues = issuesApi();
 const defaultBranches = listBranches();
 const defaultPulls = listPulls();
+const defaultPermissions = permissionsApi();

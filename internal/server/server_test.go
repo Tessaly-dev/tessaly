@@ -368,6 +368,7 @@ func TestAPINeedsSignIn(t *testing.T) {
 		"GET /api/v1/workspaces/1/output", "GET /api/v1/workspaces/1/terminal",
 		"GET /api/v1/workspaces/1/activity", "GET /api/v1/workspaces/1/checkpoints",
 		"POST /api/v1/workspaces/1/checkpoints/1/restore",
+		"GET /api/v1/permissions", "PUT /api/v1/permissions", "PUT /api/v1/workspaces/1/permissions",
 		"GET /api/v1/passkeys", "POST /api/v1/passkeys/register/begin", "POST /api/v1/passkeys/register/finish",
 		"POST /api/v1/passkeys/verify/begin", "POST /api/v1/passkeys/verify/finish", "DELETE /api/v1/passkeys/1",
 	} {

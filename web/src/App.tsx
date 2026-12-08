@@ -309,6 +309,7 @@ function SignedIn({ repos, workspaces, passkeys, updates, agents, prices, push, 
     { id: "s-agents", group: "Go to", label: "Settings: Agents", keys: ["G", "S"], run: () => settings("agents") },
     { id: "s-extensions", group: "Go to", label: "Settings: Extensions", run: () => settings("extensions") },
     { id: "s-notifications", group: "Go to", label: "Settings: Notifications", run: () => settings("notifications") },
+    { id: "s-permissions", group: "Go to", label: "Settings: Permissions", run: () => settings("permissions") },
     { id: "s-prices", group: "Go to", label: "Settings: Model prices", run: () => settings("prices") },
     { id: "s-signin", group: "Go to", label: "Settings: Sign-in and passkeys", run: () => settings("signin") },
     { id: "s-updates", group: "Go to", label: "Settings: Updates", run: () => settings("updates") },
@@ -448,6 +449,7 @@ function SignedIn({ repos, workspaces, passkeys, updates, agents, prices, push, 
             onAddRepo={() => setPage("repos")}
             onSetUpAgents={() => settings("agents")}
             issues={issues}
+            confirm={() => confirmFresh(passkeys)}
           />
         )}
         <div hidden={page !== "repos"}>

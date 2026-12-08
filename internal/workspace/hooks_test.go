@@ -42,11 +42,13 @@ func TestStartSetsUpHooksForClaudeCode(t *testing.T) {
 	}
 	lines := strings.Split(strings.TrimSpace(string(got)), "\n")
 	settings := filepath.Join(m.home, "hooks", "workspace-"+strconv.FormatInt(ws.ID, 10)+".json")
-	if len(lines) != 4 || lines[0] != "--settings" || lines[1] != settings || lines[2] != "fix it" {
-		t.Fatalf("claude got %q, want --settings first and the task kept", lines)
+	// The supervised permission mode adds its flags after the task.
+	if len(lines) != 6 || lines[0] != "--settings" || lines[1] != settings || lines[2] != "fix it" ||
+		lines[3] != "--permission-mode" || lines[4] != "default" {
+		t.Fatalf("claude got %q, want --settings first, the task kept and the mode last", lines)
 	}
-	if lines[3] != "token=secret-test socket=/run/hooks.sock" {
-		t.Errorf("env = %q", lines[3])
+	if lines[5] != "token=secret-test socket=/run/hooks.sock" {
+		t.Errorf("env = %q", lines[5])
 	}
 	if ended.Load() != 1 {
 		t.Errorf("secret ended %d times, want once when the agent exited", ended.Load())

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { WorkspacePage } from "./WorkspacePage";
+import type { PermissionsApi } from "./permissionsApi";
 import type { WorkspaceTab } from "./attention";
 import type { Agent, Workspace, WorkspacesApi } from "./workspaces";
 
@@ -53,6 +54,40 @@ function fakeApi(over: Partial<Record<keyof WorkspacesApi, (w: Workspace) => Par
 }
 
 describe("WorkspacePage", () => {
+  it("changes the workspace's permission mode, checking a passkey for full access", async () => {
+    const setWorkspace = vi.fn(async (id: number, mode: string) => ws({ id, permissionMode: mode }));
+    const permissions = { setWorkspace } as unknown as PermissionsApi;
+    const confirm = vi.fn(async () => {});
+    const refresh = vi.fn(async () => undefined);
+    const props = { repo: "app", agents, api: fakeApi()(vi.fn()), refresh, tab: "agent" as const, onTab: vi.fn(), onHome: vi.fn(), confirm, permissions };
+    const { rerender } = render(<WorkspacePage ws={ws({ permissionMode: "supervised" })} {...props} />);
+    const select = screen.getByLabelText("Permission mode") as HTMLSelectElement;
+    expect(select.value).toBe("supervised");
+
+    fireEvent.change(select, { target: { value: "auto-edit" } });
+    await waitFor(() => expect(setWorkspace).toHaveBeenCalledWith(7, "auto-edit"));
+    expect(confirm).not.toHaveBeenCalled();
+
+    fireEvent.change(select, { target: { value: "full" } });
+    await waitFor(() => expect(setWorkspace).toHaveBeenCalledWith(7, "full"));
+    expect(confirm).toHaveBeenCalledOnce();
+
+    rerender(<WorkspacePage ws={ws({ permissionMode: "full", state: "running", agent: "aider" })} {...props} />);
+    expect(screen.getByText("A terminal agent follows a change from its next start.")).toBeTruthy();
+  });
+
+  it("does not turn on full access when the passkey check fails", async () => {
+    const setWorkspace = vi.fn();
+    const permissions = { setWorkspace } as unknown as PermissionsApi;
+    const confirm = vi.fn(async () => Promise.reject(new Error("No passkey was chosen.")));
+    render(
+      <WorkspacePage ws={ws()} repo="app" agents={agents} api={fakeApi()(vi.fn())} refresh={async () => undefined} tab="agent" onTab={vi.fn()} onHome={vi.fn()} confirm={confirm} permissions={permissions} />,
+    );
+    fireEvent.change(screen.getByLabelText("Permission mode"), { target: { value: "full" } });
+    expect((await screen.findByRole("alert")).textContent).toBe("No passkey was chosen.");
+    expect(setWorkspace).not.toHaveBeenCalled();
+  });
+
   it("shows the workspace, starts and stops its agent", async () => {
     render(<Harness start={ws()} api={fakeApi()} />);
     expect(screen.getByRole("heading", { level: 1, name: "Fix login" })).toBeTruthy();

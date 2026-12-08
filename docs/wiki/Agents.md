@@ -133,7 +133,7 @@ All routes need a signed-in session.
 - Modes and models come from the agent's `session/new` reply (`modes`, `models`). Tessaly keeps no model list of its own.
 - Slash commands and skills come from `available_commands_update`, which an agent may send at any time. Each update replaces the list in `state.commands`. Names lose a leading `/`, must be one word of at most 64 bytes, and are cleaned like other text. At most 200 are kept. The chat view shows them in a picker when you type `/`, and sends a picked command as plain message text.
 
-To test without a real agent, `internal/chat/fakeacp` is a scripted ACP agent. Words in the message pick what it does: `ask`, `edit`, `fs`, `slow` and `crash`, or else it echoes. Go tests build it with `go build`.
+To test without a real agent, `internal/chat/fakeacp` is a scripted ACP agent. Words in the message pick what it does: `write`, `ask`, `edit`, `fs`, `slow` and `crash`, or else it echoes. Go tests build it with `go build`.
 
 ### Chat socket
 
@@ -151,6 +151,7 @@ It sends the state and every item first, then updates. When no chat agent runs, 
 
 - `chatSession.ts` holds the socket client (`connectChat`, `apply`), the HTTP calls (`chatApi`) and `lineDiff`, a line diff for tool diffs that skips the comparison above 250,000 line pairs.
 - `markdown.tsx` renders agent replies. It supports headings, bold, italic, inline code, code blocks, lists and links, and builds only React elements, so HTML stays text. `safeUrl` allows `http` and `https` only. Images show as links and never load. Keep new syntax inside this file and add a test to `markdown.test.tsx`.
+- An ask with `auto: true` was answered by the workspace's permission mode. See [Permissions](Permissions).
 - "Always allow" calls `confirm` first, which asks for a fresh passkey check when you have a passkey, then posts to `chat/answer-always`.
 - `Screen.tsx` feeds the terminal socket into a terminal that is never opened, and shows its lines as plain text. Messages from the box go in as bracketed paste when the agent asked for it.
 - `e2e/chat.spec.ts` builds `fakeacp` with `go build` and runs it as a chat agent. Tests that need the real terminal click Terminal in the View switch first.

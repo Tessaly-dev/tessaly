@@ -42,17 +42,23 @@ type Workspace struct {
 	// Chat is true when the last agent run spoke ACP, so the UI shows it
 	// as a chat.
 	Chat bool `json:"chat,omitempty"`
+	// PermissionMode says how much the agent may do without asking:
+	// supervised, auto-edit or full. Empty when adding means supervised.
+	PermissionMode string `json:"permissionMode"`
 }
 
-const workspaceCols = "id, repo_id, slug, branch, base, path, state, error, created_at, agent, exit_code, ended, pr_url, chat, base_branch, push_branch"
+const workspaceCols = "id, repo_id, slug, branch, base, path, state, error, created_at, agent, exit_code, ended, pr_url, chat, base_branch, push_branch, permission_mode"
 
 // AddWorkspace stores w and sets its ID and CreatedAt. It returns ErrExists
 // if the repo already has a workspace with that slug, or the path is taken.
 func (s *Store) AddWorkspace(ctx context.Context, w *Workspace) error {
 	w.CreatedAt = time.Now().UTC().Truncate(time.Second)
+	if w.PermissionMode == "" {
+		w.PermissionMode = "supervised"
+	}
 	res, err := s.db.ExecContext(ctx,
-		"INSERT INTO workspaces (repo_id, slug, branch, base, base_branch, push_branch, pr_url, path, state, error, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		w.RepoID, w.Slug, w.Branch, w.Base, w.BaseBranch, w.PushBranch, w.PRURL, w.Path, w.State, w.Error, w.CreatedAt.Format(time.RFC3339))
+		"INSERT INTO workspaces (repo_id, slug, branch, base, base_branch, push_branch, pr_url, path, state, error, created_at, permission_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		w.RepoID, w.Slug, w.Branch, w.Base, w.BaseBranch, w.PushBranch, w.PRURL, w.Path, w.State, w.Error, w.CreatedAt.Format(time.RFC3339), w.PermissionMode)
 	if err != nil {
 		if isUniqueViolation(err) {
 			return ErrExists
@@ -97,6 +103,15 @@ func (s *Store) SetWorkspaceChat(ctx context.Context, id int64, chat bool) error
 	res, err := s.db.ExecContext(ctx, "UPDATE workspaces SET chat = ? WHERE id = ?", chat, id)
 	if err != nil {
 		return fmt.Errorf("set workspace chat: %w", err)
+	}
+	return oneRow(res)
+}
+
+// SetWorkspaceMode stores the permission mode of workspace id.
+func (s *Store) SetWorkspaceMode(ctx context.Context, id int64, mode string) error {
+	res, err := s.db.ExecContext(ctx, "UPDATE workspaces SET permission_mode = ? WHERE id = ?", mode, id)
+	if err != nil {
+		return fmt.Errorf("set workspace permission mode: %w", err)
 	}
 	return oneRow(res)
 }
@@ -148,7 +163,7 @@ func scanWorkspace(sc scanner) (Workspace, error) {
 	var w Workspace
 	var created string
 	var exit sql.NullInt64
-	if err := sc.Scan(&w.ID, &w.RepoID, &w.Slug, &w.Branch, &w.Base, &w.Path, &w.State, &w.Error, &created, &w.Agent, &exit, &w.Ended, &w.PRURL, &w.Chat, &w.BaseBranch, &w.PushBranch); err != nil {
+	if err := sc.Scan(&w.ID, &w.RepoID, &w.Slug, &w.Branch, &w.Base, &w.Path, &w.State, &w.Error, &created, &w.Agent, &exit, &w.Ended, &w.PRURL, &w.Chat, &w.BaseBranch, &w.PushBranch, &w.PermissionMode); err != nil {
 		return Workspace{}, err
 	}
 	if exit.Valid {

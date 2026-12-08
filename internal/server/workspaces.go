@@ -16,6 +16,7 @@ import (
 )
 
 type workspaceHandlers struct {
+	perms   *permissionHandlers
 	store   *store.Store
 	manager *workspace.Manager
 	forge   forge.CodeHost
@@ -65,8 +66,15 @@ func (h workspaceHandlers) create(w http.ResponseWriter, r *http.Request) {
 		// PR is the number of an open pull request to start from. Only
 		// one of Base and PR may be set.
 		PR int `json:"pr"`
+		// PermissionMode is supervised, auto-edit or full. Empty means
+		// the default from Settings.
+		PermissionMode string `json:"permissionMode"`
 	}
 	if !readJSON(w, r, &body) {
+		return
+	}
+	mode, ok := h.perms.createMode(w, r, body.PermissionMode)
+	if !ok {
 		return
 	}
 	repo, err := h.store.Repo(r.Context(), body.RepoID)
@@ -110,6 +118,11 @@ func (h workspaceHandlers) create(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		serverError(w, err)
 	default:
+		if err := h.store.SetWorkspaceMode(r.Context(), ws.ID, mode); err != nil {
+			serverError(w, err)
+			return
+		}
+		ws.PermissionMode = mode
 		writeJSON(w, http.StatusCreated, ws)
 	}
 }

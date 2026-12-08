@@ -150,7 +150,12 @@ func Handler(cfg Config) http.Handler {
 	api.HandleFunc("DELETE /api/v1/extensions/linear/key", lin.removeKey)
 	api.HandleFunc("GET /api/v1/linear/issues", lin.issues)
 	api.HandleFunc("GET /api/v1/linear/issues/{ref}", lin.issue)
-	ws := workspaceHandlers{store: cfg.Store, manager: cfg.Workspaces, forge: cfg.Forge, changes: cfg.Changes, checks: cfg.Checks}
+	perms := &permissionHandlers{store: cfg.Store, fresh: cfg.Auth.FreshIfPasskeys}
+	ws := workspaceHandlers{perms: perms, store: cfg.Store, manager: cfg.Workspaces, forge: cfg.Forge, changes: cfg.Changes, checks: cfg.Checks}
+	perms.ws = ws
+	api.HandleFunc("GET /api/v1/permissions", perms.getDefault)
+	api.HandleFunc("PUT /api/v1/permissions", perms.setDefault)
+	api.HandleFunc("PUT /api/v1/workspaces/{id}/permissions", perms.setWorkspace)
 	api.HandleFunc("GET /api/v1/workspaces", ws.list)
 	api.HandleFunc("POST /api/v1/workspaces", ws.create)
 	api.HandleFunc("POST /api/v1/workspaces/{id}/archive", ws.archive)

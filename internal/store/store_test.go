@@ -288,3 +288,38 @@ func TestScriptsTrust(t *testing.T) {
 		t.Fatalf("missing repo: %v", err)
 	}
 }
+
+func TestPermissionModes(t *testing.T) {
+	s, _ := openTest(t)
+	ctx := t.Context()
+	if m, err := s.PermissionMode(ctx); err != nil || m != "supervised" {
+		t.Fatalf("PermissionMode() = %q, %v; want supervised by default", m, err)
+	}
+	if err := s.SetPermissionMode(ctx, "auto-edit"); err != nil {
+		t.Fatal(err)
+	}
+	if m, err := s.PermissionMode(ctx); err != nil || m != "auto-edit" {
+		t.Fatalf("PermissionMode() = %q, %v; want auto-edit", m, err)
+	}
+
+	repo, err := s.AddRepo(ctx, "app", "/src/app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws := Workspace{RepoID: repo.ID, Slug: "fix", Branch: "tess/fix", Base: "abc", Path: "/w/fix", State: "ready"}
+	if err := s.AddWorkspace(ctx, &ws); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Workspace(ctx, ws.ID); err != nil || got.PermissionMode != "supervised" {
+		t.Fatalf("new workspace mode = %q, %v; want supervised", got.PermissionMode, err)
+	}
+	if err := s.SetWorkspaceMode(ctx, ws.ID, "full"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Workspace(ctx, ws.ID); err != nil || got.PermissionMode != "full" {
+		t.Fatalf("mode = %q, %v; want full", got.PermissionMode, err)
+	}
+	if err := s.SetWorkspaceMode(ctx, 999, "full"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("missing workspace: err = %v, want ErrNotFound", err)
+	}
+}

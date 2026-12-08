@@ -17,7 +17,9 @@ export type Tool = {
   output?: string;
 };
 export type Option = { id: string; name: string; kind: string };
-export type Ask = { title: string; detail?: string; options: Option[]; chosen?: string };
+// auto is true when Tessaly answered for you, because the workspace's
+// permission mode allows the action.
+export type Ask = { title: string; detail?: string; options: Option[]; chosen?: string; auto?: boolean };
 export type PlanEntry = { text: string; status: string };
 export type Item = {
   id: string;

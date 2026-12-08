@@ -3,6 +3,8 @@ import { useState } from "react";
 import { Activity } from "./Activity";
 import { AgentPanel } from "./AgentPanel";
 import { Changes } from "./Changes";
+import { ModeSelect, setMode } from "./Permissions";
+import { permissionsApi, type PermissionMode, type PermissionsApi } from "./permissionsApi";
 import { Scripts } from "./Scripts";
 import { Ship } from "./Ship";
 import { attention, reason, statusLabel, type WorkspaceTab } from "./attention";
@@ -35,12 +37,15 @@ type Props = {
   onSetUpAgents?: () => void;
   // confirm asks for a fresh passkey check when you have a passkey.
   confirm?: () => Promise<void>;
+  permissions?: PermissionsApi;
 };
 
 // WorkspacePage shows one workspace: talk to its agent, review its changes,
 // and open a pull request, each on its own tab.
-export function WorkspacePage({ ws, repo, agents, api, refresh, tab, onTab, onHome, onSetUpAgents, confirm }: Props) {
+export function WorkspacePage({ ws, repo, agents, api, refresh, tab, onTab, onHome, onSetUpAgents, confirm, permissions = defaultPermissions }: Props) {
   const [error, setError] = useState<string | null>(null);
+  const [modeError, setModeError] = useState<string | null>(null);
+  const [savingMode, setSavingMode] = useState(false);
   const running = ws.state === "running";
   const ready = ws.state !== "creating" && ws.state !== "failed" && ws.state !== "archived";
   const canResume =
@@ -57,6 +62,13 @@ export function WorkspacePage({ ws, repo, agents, api, refresh, tab, onTab, onHo
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : String(err));
     }
+    await refresh();
+  }
+
+  async function changeMode(mode: PermissionMode) {
+    setSavingMode(true);
+    setModeError(await setMode(() => permissions.setWorkspace(ws.id, mode), mode, confirm));
+    setSavingMode(false);
     await refresh();
   }
 
@@ -166,6 +178,17 @@ export function WorkspacePage({ ws, repo, agents, api, refresh, tab, onTab, onHo
                   </dd>
                 </dl>
               </section>
+              <section className="card" aria-labelledby="ws-permissions">
+                <h2 id="ws-permissions">Permissions</h2>
+                <ModeSelect
+                  label="Permission mode"
+                  value={(ws.permissionMode ?? "supervised") as PermissionMode}
+                  disabled={savingMode}
+                  onChange={(m) => m && void changeMode(m)}
+                />
+                {running && !ws.chat && <span className="hint">A terminal agent follows a change from its next start.</span>}
+                {modeError && <p role="alert">{modeError}</p>}
+              </section>
               <section className="card soft">
                 <h2>What happens next</h2>
                 <ol className="steps-list">
@@ -181,3 +204,5 @@ export function WorkspacePage({ ws, repo, agents, api, refresh, tab, onTab, onHo
     </div>
   );
 }
+
+const defaultPermissions = permissionsApi();

@@ -231,7 +231,7 @@ describe("App menu", () => {
 
     // Cmd+K works too, and Escape closes the bar.
     fireEvent.keyDown(window, { key: "k", metaKey: true });
-    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Escape" });
+    fireEvent.keyDown(within(screen.getByRole("dialog", { name: "Command bar" })).getByRole("combobox"), { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 

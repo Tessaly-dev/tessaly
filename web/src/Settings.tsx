@@ -4,20 +4,22 @@ import { Notifications } from "./Notifications";
 import type { IssuesApi } from "./issuesApi";
 import { LinearSettings } from "./LinearSettings";
 import { Passkeys } from "./Passkeys";
+import { PermissionSettings } from "./Permissions";
 import { Prices } from "./Prices";
 import type { PricesApi } from "./pricesApi";
 import type { PushApi } from "./pushApi";
 import { UpdateSettings } from "./Updates";
 import type { AgentsApi } from "./agentsApi";
-import type { PasskeyApi } from "./passkey";
+import { confirmFresh, type PasskeyApi } from "./passkey";
 import type { UpdateStatus, UpdatesApi } from "./updatesApi";
 
-export type Section = "agents" | "extensions" | "notifications" | "prices" | "signin" | "updates";
+export type Section = "agents" | "extensions" | "notifications" | "permissions" | "prices" | "signin" | "updates";
 
 const sections: { key: Section; label: string }[] = [
   { key: "agents", label: "Agents" },
   { key: "extensions", label: "Extensions" },
   { key: "notifications", label: "Notifications" },
+  { key: "permissions", label: "Permissions" },
   { key: "prices", label: "Model prices" },
   { key: "signin", label: "Sign-in and passkeys" },
   { key: "updates", label: "Updates" },
@@ -75,6 +77,7 @@ export function Settings({
           {section === "agents" && <AgentSettings api={agents} passkeys={passkeys} onChange={onAgentsChange} />}
           {section === "notifications" && <Notifications api={push} />}
           {section === "extensions" && <LinearSettings api={issues} passkeys={passkeys} />}
+          {section === "permissions" && <PermissionSettings confirm={() => confirmFresh(passkeys)} />}
           {section === "prices" && <Prices api={prices} />}
           {section === "signin" && <Passkeys api={passkeys} />}
           {section === "updates" && <UpdateSettings api={updates} status={update} onChange={onUpdate} />}
