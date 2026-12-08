@@ -41,7 +41,7 @@ Fixes always merge to `main` first, so `main` never misses one.
 
 1. Open the fix as a pull request against `main`, with a `fix:` title.
 2. Add `backport/beta` to release it on the beta line, `backport/stable` for the stable line, or both. The workflow finds the branch itself: beta is the newest `release/*` branch and stable the one before it, so the labels never change when a new minor ships. With only one line, both labels mean that line.
-3. When the pull request merges, or when you add the label to one that already merged, the **Backport** workflow cherry-picks its commit onto a new branch and opens a pull request against the release branch. If the commit does not apply cleanly, it comments on the original pull request with the commands to do it by hand.
+3. When the pull request merges, the **Backport** workflow, which runs on each push to `main`, cherry-picks its commit onto a new branch and opens a pull request against the release branch. If the commit does not apply cleanly, it comments on the original pull request with the commands to do it by hand. If you add the label after the merge, start **Backport** by hand from the Actions tab with the pull request's number.
 4. Review and merge the backport pull request. The next daily run releases it.
 
 The `release branches` ruleset requires a pull request and passing checks on every `release/*` branch, so nothing lands there without review.
@@ -127,7 +127,7 @@ The macOS binaries are not notarized by Apple, so the cask clears the quarantine
 
 - It runs only on `v*` tags, and only for commits already on `main` or a `release/*` branch. Every release waits for approval in the `release` environment.
 - **Tag a release** runs only from `main`, accepts only a plain version such as `v0.1.0`, accepts only a version tag or a full commit SHA as the commit, refuses a tag that exists, and passes its inputs through environment variables, never straight into a script.
-- The release bot's key lives in the `release-bot` environment, which only `main` can use. **Backport** runs on `pull_request_target` only for merged pull requests and never builds or runs their code.
+- The release bot's key lives in the `release-bot` environment, which only `main` can use. **Backport** runs on pushes to `main` (and by hand from `main`), never on `pull_request_target`, which GitHub blocks by default on public repos. It only cherry-picks commits already on `main` and never builds or runs them.
 - The workflow has no permissions by default. The release job gets `contents: write`, `packages: write`, `id-token: write` and `attestations: write`, and nothing else.
 - Every action is pinned to a full commit SHA, and GoReleaser to an exact version.
 - It uses no dependency caches, so a cache written by another workflow cannot reach a release.
