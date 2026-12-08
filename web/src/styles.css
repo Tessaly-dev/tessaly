@@ -2544,3 +2544,11 @@ div.tool,
   overflow-x: auto;
   font-size: 12.5px;
 }
+
+.draft-notice {
+  margin-bottom: 12px;
+}
+
+.draft-notice p {
+  margin: 0;
+}

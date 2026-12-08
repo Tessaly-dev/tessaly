@@ -198,6 +198,22 @@ describe("App menu", () => {
     expect(await screen.findByRole("heading", { level: 2, name: "Passkeys" })).toBeTruthy();
   });
 
+  it("opens a prompt link as a draft in New workspace, and clears it from the address", async () => {
+    const appRepo: ReposApi = { ...noRepos, list: async () => [{ id: 1, name: "app", path: "/src/app", addedAt: "" }] };
+    window.history.replaceState(null, "", "/?task=Fix+the+login+loop&repo=app");
+    render(<App repos={appRepo} workspaces={oneWorkspace} load={healthy} auth={fakeAuth(true)} />);
+    expect(await screen.findByRole("heading", { level: 1, name: "New workspace" })).toBeTruthy();
+    expect(screen.getByRole("note").textContent).toContain("This task came from a link");
+    expect(((await screen.findByLabelText("What should the agent do?")) as HTMLTextAreaElement).value).toBe("Fix the login loop");
+    expect(window.location.search).toBe("");
+
+    // Leaving the page drops the draft.
+    fireEvent.click(within(menu()).getByRole("button", { name: /^Home/ }));
+    fireEvent.click(screen.getByRole("button", { name: /New workspace/ }));
+    expect((screen.getByLabelText("What should the agent do?") as HTMLTextAreaElement).value).toBe("");
+    expect(screen.queryByRole("note")).toBeNull();
+  });
+
   it("opens New workspace from the button or the N key, but not while typing", async () => {
     render(<App repos={noRepos} workspaces={oneWorkspace} load={healthy} auth={fakeAuth(true)} />);
     await screen.findByRole("heading", { level: 1, name: "Needs you" });
