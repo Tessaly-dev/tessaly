@@ -4,6 +4,7 @@ package workspace
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -86,7 +87,7 @@ func TestPermissionModeReachesTheAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.SetPermissionMode(ctx, ws.ID, "bogus"); err != ErrBadMode {
+	if _, err := m.SetPermissionMode(ctx, ws.ID, "bogus"); !errors.Is(err, ErrBadMode) {
 		t.Fatalf("bad mode: err = %v", err)
 	}
 	if ws, err = m.SetPermissionMode(ctx, ws.ID, "full"); err != nil || ws.PermissionMode != "full" {
@@ -115,7 +116,7 @@ func TestPermissionModeReachesTheAgent(t *testing.T) {
 	// A terminal agent gets the mode as flags.
 	bin := t.TempDir()
 	claude := filepath.Join(bin, "claude")
-	if err := os.WriteFile(claude, []byte("#!/bin/sh\necho \"$@\" > args.txt\n"), 0o700); err != nil {
+	if err := os.WriteFile(claude, []byte("#!/bin/sh\necho \"$@\" > args.txt\n"), 0o700); err != nil { // #nosec G306 -- a test script must be executable.
 		t.Fatal(err)
 	}
 	ws, err = m.Create(ctx, repo, "edits")
