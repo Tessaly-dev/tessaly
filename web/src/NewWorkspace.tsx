@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { IssuePicker } from "./IssuePicker";
 import { issuesApi, type IssueDetail, type IssuesApi } from "./issuesApi";
 import { SearchPicker } from "./SearchPicker";
 import { listBranches, listPulls, type Branches, type ListBranches, type ListPulls, type Pull, type Repo } from "./reposApi";
+import type { Draft } from "./promptLink";
 import { pick, remember } from "./remember";
 import { nameFromTask, slugify, type Agent, type WorkspacesApi } from "./workspaces";
 
@@ -19,15 +20,22 @@ type Props = {
   issues?: IssuesApi;
   branches?: ListBranches;
   pulls?: ListPulls;
+  // draft fills in the form from a prompt link. It never creates or starts
+  // anything on its own.
+  draft?: Draft | null;
 };
 
 // NewWorkspace creates a workspace from a task, and starts its agent on it.
 // The name and branch come from the task, and can be changed under More
-// options. The repository and agent default to the ones used last.
-export function NewWorkspace({ repos, agents, api, onCreated, onCancel, onAddRepo, onSetUpAgents, issues = defaultIssues, branches = defaultBranches, pulls = defaultPulls }: Props) {
-  const [task, setTask] = useState("");
-  const [repoName, setRepoName] = useState("");
-  const [agentName, setAgentName] = useState("");
+// options. The repository and agent default to the ones used last, or to
+// the ones a prompt link names when you have them.
+export function NewWorkspace({ repos, agents, api, onCreated, onCancel, onAddRepo, onSetUpAgents, issues = defaultIssues, branches = defaultBranches, pulls = defaultPulls, draft = null }: Props) {
+  const [task, setTask] = useState(draft?.task ?? "");
+  const [repoName, setRepoName] = useState(draft?.repo ?? "");
+  const [agentName, setAgentName] = useState(draft?.agent ?? "");
+  // The link's base branch waits for the branch list, and only counts once.
+  const draftBase = useRef(draft?.base ?? "");
+  const [baseMissing, setBaseMissing] = useState(false);
   const [name, setName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -62,8 +70,21 @@ export function NewWorkspace({ repos, agents, api, onCreated, onCancel, onAddRep
     if (repoId === undefined) return;
     let live = true;
     branches(repoId).then(
-      (b) => live && setBranchList(b),
-      () => live && setBranchList(null),
+      (b) => {
+        if (!live) return;
+        setBranchList(b);
+        const want = draftBase.current;
+        draftBase.current = "";
+        if (!want) return;
+        if (b.branches.some((x) => x.name === want)) setBase(want);
+        else setBaseMissing(true);
+      },
+      () => {
+        if (!live) return;
+        setBranchList(null);
+        if (draftBase.current) setBaseMissing(true);
+        draftBase.current = "";
+      },
     );
     return () => {
       live = false;
@@ -135,6 +156,15 @@ export function NewWorkspace({ repos, agents, api, onCreated, onCancel, onAddRep
           <p className="muted">Each workspace is its own branch and folder, so agents never get in each other's way.</p>
         </div>
       </header>
+
+      {draft && (
+        <DraftNotice
+          draft={draft}
+          repoMissing={!!draft.repo && repos.length > 0 && !repos.some((r) => r.name === draft.repo)}
+          agentMissing={!!draft.agent && agents.length > 0 && !agents.some((a) => a.name === draft.agent)}
+          baseMissing={baseMissing}
+        />
+      )}
 
       {repos.length === 0 ? (
         <section className="card pad">
@@ -332,6 +362,25 @@ export function NewWorkspace({ repos, agents, api, onCreated, onCancel, onAddRep
           </div>
         </form>
       )}
+    </div>
+  );
+}
+
+// DraftNotice says the task came from a link, so you read it before you
+// start an agent on it, and names anything the link asked for that you do
+// not have. The names show as plain text.
+function DraftNotice({ draft, repoMissing, agentMissing, baseMissing }: { draft: Draft; repoMissing: boolean; agentMissing: boolean; baseMissing: boolean }) {
+  const missing = [
+    repoMissing && `repository ${draft.repo}`,
+    agentMissing && `agent ${draft.agent}`,
+    baseMissing && `branch ${draft.base}`,
+  ].filter((m): m is string => !!m);
+  return (
+    <div role="note" className="notice draft-notice">
+      <p>
+        <strong>This task came from a link.</strong> Read it before you start an agent on it. Nothing runs until you press a button.
+        {missing.length > 0 && <> The link asked for {missing.join(", ")}, which you do not have, so the form uses your usual choice.</>}
+      </p>
     </div>
   );
 }
