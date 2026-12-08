@@ -29,6 +29,9 @@ export type Workspace = {
   checks?: ChecksSummary;
   // The last script run since tess started, such as setup.
   script?: ScriptStatus;
+  // How much the agent may do without asking: "supervised", "auto-edit"
+  // or "full".
+  permissionMode?: string;
 };
 
 export type Check = { name: string; bucket: "pass" | "fail" | "pending" | "skipping" | "cancel"; link?: string };
@@ -53,11 +56,15 @@ export type Agent = { name: string; command: string[]; resume?: string[]; chat?:
 // an open pull request, whose branch shipping then pushes to.
 export type Start = { base: string } | { pr: number };
 
+// CreateOptions are the choices for a new workspace other than its name.
+// permissionMode left out means the default from Settings.
+export type CreateOptions = { base?: string; pr?: number; permissionMode?: string };
+
 export type WorkspacesApi = {
   list(): Promise<Workspace[]>;
   // from is where to start: a branch as listBranches names it, or an open
   // pull request by number. Left out means the repository's current HEAD.
-  create(repoId: number, name: string, from?: Start): Promise<Workspace>;
+  create(repoId: number, name: string, from?: CreateOptions): Promise<Workspace>;
   archive(id: number): Promise<Workspace>;
   agents(): Promise<Agent[]>;
   start(id: number, agent: string, prompt: string): Promise<Workspace>;
@@ -73,7 +80,7 @@ export function workspacesApi(fetcher: typeof fetch = apiFetch): WorkspacesApi {
       return (await res.json()) as Workspace[];
     },
 
-    async create(repoId: number, name: string, from?: Start) {
+    async create(repoId: number, name: string, from?: CreateOptions) {
       const res = await fetcher("/api/v1/workspaces", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

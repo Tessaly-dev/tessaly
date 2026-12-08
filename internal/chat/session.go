@@ -27,6 +27,8 @@ import (
 	"syscall"
 	"time"
 	"unicode"
+
+	"github.com/tessaly-dev/tessaly/internal/agent"
 )
 
 // MaxMessage caps a message you send.
@@ -70,6 +72,9 @@ type Options struct {
 	MaxLog int64
 	// Prompt, if not empty, is sent as the first message.
 	Prompt string
+	// Mode is the workspace's permission mode. Permission requests it
+	// allows are answered "allow once" for you. Empty means supervised.
+	Mode string
 	// Notify is told when the agent waits for you. It runs on the
 	// session's own goroutine, without locks held.
 	Notify func(Note)
@@ -136,6 +141,7 @@ type Session struct {
 	prefix string
 
 	mu         sync.Mutex
+	mode       string
 	sessionID  string
 	state      State
 	items      []*Item
@@ -192,6 +198,7 @@ func Start(o Options) (*Session, error) {
 
 	s := &Session{
 		opts:       o,
+		mode:       o.Mode,
 		cmd:        cmd,
 		stdin:      stdin,
 		rpc:        newConn(stdin),
@@ -585,12 +592,53 @@ func (s *Session) askPermission(m message) {
 
 	s.mu.Lock()
 	it := &Item{Kind: KindAsk, Ask: ask}
+	if id := autoAnswer(s.mode, t.Kind, ask.Options); id != "" {
+		if err := s.rpc.reply(m.ID, map[string]any{"outcome": map[string]string{"outcome": "selected", "optionId": id}}, nil); err == nil {
+			ask.Chosen, ask.Auto = id, true
+			s.add(it)
+			s.stream = nil
+			s.flush()
+			s.mu.Unlock()
+			return
+		}
+	}
 	s.add(it)
 	s.stream = nil
 	s.asks[it.ID] = m.ID
 	s.flush()
 	s.mu.Unlock()
 	s.tell(Note{Approval: true, Text: "asks permission: " + ask.Title})
+}
+
+// editKinds are the tool kinds that auto-edit mode allows: reading and
+// changing files, but not deleting them, running commands or fetching.
+var editKinds = []string{"read", "search", "think", "edit", "move"}
+
+// autoAnswer returns the "allow once" option to pick for a permission
+// request that mode allows for a tool of kind, or "" to ask you. No mode
+// ever answers a request to switch the agent's own mode, such as leaving
+// plan mode, and none ever picks "always allow".
+func autoAnswer(mode, kind string, options []Option) string {
+	switch {
+	case mode == agent.FullAccess && kind != "switch_mode":
+	case mode == agent.AutoEdit && slices.Contains(editKinds, kind):
+	default:
+		return ""
+	}
+	for _, o := range options {
+		if o.Kind == "allow_once" {
+			return o.ID
+		}
+	}
+	return ""
+}
+
+// SetPermissionMode changes which permission requests are answered for
+// you, from the next request on.
+func (s *Session) SetPermissionMode(mode string) {
+	s.mu.Lock()
+	s.mode = mode
+	s.mu.Unlock()
 }
 
 // Send sends a message, which starts a turn.

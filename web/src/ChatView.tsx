@@ -362,7 +362,11 @@ function ChatItem({ item, agent, live, busy, onAnswer }: ItemProps) {
           {ask.detail && <span className="hint">{ask.detail}</span>}
           {ask.chosen ? (
             <span className="hint">
-              {ask.chosen === "cancelled" ? "Cancelled" : `You chose: ${chosen?.name ?? ask.chosen}`}
+              {ask.chosen === "cancelled"
+                ? "Cancelled"
+                : ask.auto
+                  ? `Allowed by this workspace's permission mode: ${chosen?.name ?? ask.chosen}`
+                  : `You chose: ${chosen?.name ?? ask.chosen}`}
             </span>
           ) : live ? (
             <div className="ask-options">

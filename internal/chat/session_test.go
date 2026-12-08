@@ -81,9 +81,14 @@ func (w *watcher) list() []Item {
 
 func start(t *testing.T, prompt, log string) (*Session, *watcher) {
 	t.Helper()
+	return startMode(t, prompt, log, "")
+}
+
+func startMode(t *testing.T, prompt, log, mode string) (*Session, *watcher) {
+	t.Helper()
 	w := &watcher{items: map[string]Item{}}
 	dir := t.TempDir()
-	s, err := Start(Options{Argv: []string{fakeAgent}, Dir: dir, Env: os.Environ(), Log: log, Prompt: prompt, Notify: w.note})
+	s, err := Start(Options{Argv: []string{fakeAgent}, Dir: dir, Env: os.Environ(), Log: log, Prompt: prompt, Mode: mode, Notify: w.note})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,6 +223,79 @@ func TestPermissionAllowOnce(t *testing.T) {
 	defer w.mu.Unlock()
 	if len(w.notes) == 0 || !w.notes[0].Approval {
 		t.Fatalf("notes = %+v, want an approval note first", w.notes)
+	}
+}
+
+func TestFullAccessAnswersForYou(t *testing.T) {
+	s, w := startMode(t, "please ask first", "", "full")
+	eventually(t, "the reply", func() bool {
+		a := find(w.list(), KindAgent)
+		return a != nil && a.Text == "All 12 tests pass."
+	})
+	a := find(w.list(), KindAsk)
+	if a == nil || a.Ask.Chosen != "yes" || !a.Ask.Auto {
+		t.Fatalf("ask = %+v, want allow once picked for you", a)
+	}
+	if s.Approval() {
+		t.Fatal("an answered request still counts as waiting")
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, n := range w.notes {
+		if n.Approval {
+			t.Fatalf("notes = %+v, want no approval note", w.notes)
+		}
+	}
+}
+
+func TestAutoEditAllowsEditsButAsksForCommands(t *testing.T) {
+	s, w := startMode(t, "write notes", "", "auto-edit")
+	eventually(t, "the reply", func() bool {
+		a := find(w.list(), KindAgent)
+		return a != nil && a.Text == "I wrote the notes."
+	})
+	if a := find(w.list(), KindAsk); a == nil || a.Ask.Chosen != "yes" || !a.Ask.Auto {
+		t.Fatalf("edit ask = %+v, want allowed for you", a)
+	}
+
+	s2, w2 := startMode(t, "ask", "", "auto-edit")
+	eventually(t, "a permission request", func() bool { return s2.Approval() })
+	if a := find(w2.list(), KindAsk); a.Ask.Chosen != "" || a.Ask.Auto {
+		t.Fatalf("command ask = %+v, want it left for you", a.Ask)
+	}
+
+	// Supervised from now on: the next edit waits for you.
+	s.SetPermissionMode("supervised")
+	if err := s.Send("write more"); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "a permission request", func() bool { return s.Approval() })
+}
+
+func TestAutoAnswer(t *testing.T) {
+	opts := []Option{{ID: "always", Kind: "allow_always"}, {ID: "once", Kind: "allow_once"}, {ID: "no", Kind: "reject_once"}}
+	cases := []struct {
+		mode, kind string
+		opts       []Option
+		want       string
+	}{
+		{"full", "execute", opts, "once"},
+		{"full", "fetch", opts, "once"},
+		{"full", "switch_mode", opts, ""},
+		{"full", "execute", []Option{{ID: "always", Kind: "allow_always"}}, ""},
+		{"auto-edit", "edit", opts, "once"},
+		{"auto-edit", "move", opts, "once"},
+		{"auto-edit", "read", opts, "once"},
+		{"auto-edit", "delete", opts, ""},
+		{"auto-edit", "execute", opts, ""},
+		{"auto-edit", "", opts, ""},
+		{"supervised", "edit", opts, ""},
+		{"", "read", opts, ""},
+	}
+	for _, c := range cases {
+		if got := autoAnswer(c.mode, c.kind, c.opts); got != c.want {
+			t.Errorf("autoAnswer(%q, %q) = %q, want %q", c.mode, c.kind, got, c.want)
+		}
 	}
 }
 

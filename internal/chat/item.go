@@ -85,6 +85,9 @@ type Ask struct {
 	// Chosen is the option you picked, "cancelled" if the turn was stopped,
 	// or empty while it waits.
 	Chosen string `json:"chosen,omitempty"`
+	// Auto is true when Tessaly answered for you, because the workspace's
+	// permission mode allows the action.
+	Auto bool `json:"auto,omitempty"`
 }
 
 // Option is one answer to an Ask.

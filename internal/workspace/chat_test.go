@@ -4,9 +4,11 @@ package workspace
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -73,4 +75,63 @@ func TestStartChat(t *testing.T) {
 		t.Fatalf("terminal start: %+v, %v", ws, err)
 	}
 	waitExited(t, m, ws.ID)
+}
+
+func TestPermissionModeReachesTheAgent(t *testing.T) {
+	m, repo := setup(t)
+	fake := buildFakeACP(t)
+	ctx := context.Background()
+
+	// A chat agent in full access gets its request answered for it.
+	ws, err := m.Create(ctx, repo, "full")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.SetPermissionMode(ctx, ws.ID, "bogus"); !errors.Is(err, ErrBadMode) {
+		t.Fatalf("bad mode: err = %v", err)
+	}
+	if ws, err = m.SetPermissionMode(ctx, ws.ID, "full"); err != nil || ws.PermissionMode != "full" {
+		t.Fatalf("set mode: %+v, %v", ws, err)
+	}
+	ws, err = m.StartChat(ctx, ws, "fake", []string{fake}, "please ask first")
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		items, _, _ := chat.ReadLog(m.ChatLogPath(ws.ID))
+		if len(items) > 0 && items[len(items)-1].Text == "All 12 tests pass." {
+			break
+		}
+		if m.Approval(ws.ID) || time.Now().After(deadline) {
+			t.Fatal("the agent waited for an answer in full access")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err := m.Stop(ctx, ws.ID); err != nil {
+		t.Fatal(err)
+	}
+	waitExited(t, m, ws.ID)
+
+	// A terminal agent gets the mode as flags.
+	bin := t.TempDir()
+	claude := filepath.Join(bin, "claude")
+	if err := os.WriteFile(claude, []byte("#!/bin/sh\necho \"$@\" > args.txt\n"), 0o700); err != nil { // #nosec G306 -- a test script must be executable.
+		t.Fatal(err)
+	}
+	ws, err = m.Create(ctx, repo, "edits")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ws, err = m.SetPermissionMode(ctx, ws.ID, "auto-edit"); err != nil {
+		t.Fatal(err)
+	}
+	if ws, err = m.Start(ctx, ws, "claude", []string{claude, "fix it"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	waitExited(t, m, ws.ID)
+	args, err := os.ReadFile(filepath.Join(ws.Path, "args.txt"))
+	if err != nil || !strings.Contains(string(args), "fix it --permission-mode acceptEdits") {
+		t.Fatalf("args = %q, %v", args, err)
+	}
 }

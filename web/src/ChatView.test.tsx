@@ -138,6 +138,12 @@ describe("ChatView", () => {
     expect(screen.getByText("You chose: Allow once")).toBeTruthy();
   });
 
+  it("says when the permission mode answered for you", () => {
+    const { sock } = setup();
+    sock.push({ type: "item", item: { ...items[6], ask: { ...items[6].ask!, chosen: "yes", auto: true } } });
+    expect(screen.getByText("Allowed by this workspace's permission mode: Allow once")).toBeTruthy();
+  });
+
   it("does not answer when the passkey check fails", async () => {
     const { api } = setup(live, vi.fn(async () => Promise.reject(new Error("No passkey was chosen."))));
     fireEvent.click(screen.getByRole("button", { name: "Always allow" }));

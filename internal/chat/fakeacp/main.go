@@ -4,6 +4,7 @@
 // keys. What it does depends on words in your message:
 //
 //	ask    asks permission to run a command, then runs it if allowed
+//	write  asks permission to edit a file, then edits it if allowed
 //	edit   reports an edit with a diff
 //	fs     tries to read a file through Tessaly, which must refuse
 //	slow   streams slowly until the turn is stopped
@@ -155,34 +156,54 @@ func handle(m msg) {
 	}
 }
 
+// askFor reports a pending tool call, asks permission for it, and returns
+// the option picked, or "cancelled".
+func askFor(id, title, kind string) string {
+	update(map[string]any{"sessionUpdate": "tool_call", "toolCallId": id, "title": title, "kind": kind, "status": "pending"})
+	r := call("session/request_permission", map[string]any{
+		"sessionId": "fake-1",
+		"toolCall":  map[string]any{"toolCallId": id, "title": title, "kind": kind},
+		"options": []map[string]string{
+			{"optionId": "yes", "name": "Allow once", "kind": "allow_once"},
+			{"optionId": "always", "name": "Always allow", "kind": "allow_always"},
+			{"optionId": "no", "name": "Reject", "kind": "reject_once"}},
+	})
+	var res struct {
+		Outcome struct {
+			Outcome  string `json:"outcome"`
+			OptionID string `json:"optionId"`
+		} `json:"outcome"`
+	}
+	_ = json.Unmarshal(r.Result, &res)
+	if res.Outcome.Outcome == "cancelled" {
+		return "cancelled"
+	}
+	return res.Outcome.OptionID
+}
+
 func prompt(text string) string {
 	switch {
 	case strings.Contains(text, "crash"):
 		fmt.Fprintln(os.Stderr, "fakeacp: crashing as asked")
 		os.Exit(3)
+	case strings.Contains(text, "write"):
+		switch askFor("write-1", "Write notes.md", "edit") {
+		case "cancelled":
+			return "cancelled"
+		case "no":
+			say("agent_message_chunk", "OK, I did not write it.")
+			return "end_turn"
+		}
+		update(map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "write-1", "status": "completed"})
+		say("agent_message_chunk", "I wrote the notes.")
 	case strings.Contains(text, "ask"):
 		update(map[string]any{"sessionUpdate": "plan", "entries": []map[string]string{
 			{"content": "Run the tests", "status": "in_progress", "priority": "high"}}})
-		update(map[string]any{"sessionUpdate": "tool_call", "toolCallId": "run-1", "title": "npm test", "kind": "execute", "status": "pending"})
-		r := call("session/request_permission", map[string]any{
-			"sessionId": "fake-1",
-			"toolCall":  map[string]any{"toolCallId": "run-1", "title": "npm test", "kind": "execute"},
-			"options": []map[string]string{
-				{"optionId": "yes", "name": "Allow once", "kind": "allow_once"},
-				{"optionId": "always", "name": "Always allow", "kind": "allow_always"},
-				{"optionId": "no", "name": "Reject", "kind": "reject_once"}},
-		})
-		var res struct {
-			Outcome struct {
-				Outcome  string `json:"outcome"`
-				OptionID string `json:"optionId"`
-			} `json:"outcome"`
-		}
-		_ = json.Unmarshal(r.Result, &res)
-		if res.Outcome.Outcome == "cancelled" {
+		answer := askFor("run-1", "npm test", "execute")
+		if answer == "cancelled" {
 			return "cancelled"
 		}
-		if res.Outcome.OptionID == "no" {
+		if answer == "no" {
 			update(map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "run-1", "status": "failed"})
 			say("agent_message_chunk", "OK, I did not run it.")
 			return "end_turn"

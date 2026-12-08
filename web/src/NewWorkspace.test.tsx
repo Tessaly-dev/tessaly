@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { IssuesApi } from "./issuesApi";
+import type { PermissionsApi } from "./permissionsApi";
 import { NewWorkspace } from "./NewWorkspace";
 import type { Draft } from "./promptLink";
 import { remember } from "./remember";
@@ -39,15 +40,52 @@ function fakeApi(fail?: string) {
   return { api, calls };
 }
 
-function renderNew(api: WorkspacesApi, r = repos) {
+const permissions: PermissionsApi = {
+  getDefault: async () => "auto-edit",
+  setDefault: async () => Promise.reject(new Error("unused")),
+  setWorkspace: async () => Promise.reject(new Error("unused")),
+};
+
+function renderNew(api: WorkspacesApi, r = repos, confirm?: () => Promise<void>) {
   const onCreated = vi.fn();
   render(
-    <NewWorkspace repos={r} agents={agents} api={api} onCreated={onCreated} onCancel={vi.fn()} onAddRepo={vi.fn()} onSetUpAgents={vi.fn()} />,
+    <NewWorkspace
+      repos={r}
+      agents={agents}
+      api={api}
+      onCreated={onCreated}
+      onCancel={vi.fn()}
+      onAddRepo={vi.fn()}
+      onSetUpAgents={vi.fn()}
+      permissions={permissions}
+      confirm={confirm}
+    />,
   );
   return onCreated;
 }
 
 describe("NewWorkspace", () => {
+  it("starts in the default permission mode, or in the one you pick after a passkey check for full access", async () => {
+    const { api, calls } = fakeApi();
+    const confirm = vi.fn(async () => {});
+    renderNew(api, repos, confirm);
+    const select = screen.getByLabelText("Permissions") as HTMLSelectElement;
+    await waitFor(() => expect(screen.getByRole("option", { name: "Default (Auto-accept edits)" })).toBeTruthy());
+    expect(select.value).toBe("");
+
+    fireEvent.change(screen.getByLabelText("Workspace name"), { target: { value: "one" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create without starting" }));
+    await waitFor(() => expect(calls).toEqual(["create 1 one"]));
+    expect(confirm).not.toHaveBeenCalled();
+
+    fireEvent.change(select, { target: { value: "full" } });
+    expect(screen.getByText(/does anything without asking/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Workspace name"), { target: { value: "two" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create without starting" }));
+    await waitFor(() => expect(calls).toEqual(["create 1 one", 'create 1 two from {"permissionMode":"full"}']));
+    expect(confirm).toHaveBeenCalledOnce();
+  });
+
   it("names the workspace from the task, creates it and starts the agent", async () => {
     remember("repo", "web");
     remember("agent", "codex");

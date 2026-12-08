@@ -15,7 +15,9 @@ let bin: string;
 test.beforeAll(async () => {
   bin = mkdtempSync(path.join(tmpdir(), "tess-e2e-bin-"));
   const claude = path.join(bin, "claude");
-  writeFileSync(claude, '#!/bin/sh\nfor a; do last="$a"; done\necho "fake claude: $last"\nexec cat\n');
+  // Tessaly puts --settings first and the permission mode flags last, so
+  // the prompt follows --settings.
+  writeFileSync(claude, '#!/bin/sh\n[ "$1" = --settings ] && shift 2\necho "fake claude: $1"\nexec cat\n');
   chmodSync(claude, 0o755);
   daemon = await startDaemon(27_908, "", { PATH: `${bin}:${process.env.PATH ?? ""}` }, false);
 });

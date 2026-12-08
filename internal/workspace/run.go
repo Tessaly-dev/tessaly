@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/tessaly-dev/tessaly/internal/agent"
 	"github.com/tessaly-dev/tessaly/internal/chat"
 	"github.com/tessaly-dev/tessaly/internal/events"
 	"github.com/tessaly-dev/tessaly/internal/ptyx"
@@ -158,7 +159,7 @@ func (m *Manager) start(ctx context.Context, ws store.Workspace, agentName strin
 		id, agent := ws.ID, agentName
 		s, err := chat.Start(chat.Options{
 			Argv: argv, Dir: ws.Path, Env: agentEnv(os.Environ(), ws), Stderr: transcript,
-			Log: m.ChatLogPath(ws.ID), Prompt: prompt,
+			Log: m.ChatLogPath(ws.ID), Prompt: prompt, Mode: ws.PermissionMode,
 			Notify: func(n chat.Note) { m.chatNote(id, agent, n) },
 		})
 		if err != nil {
@@ -167,6 +168,7 @@ func (m *Manager) start(ctx context.Context, ws store.Workspace, agentName strin
 		}
 		r.proc, r.chat = s, s
 	} else {
+		argv = agent.WithMode(argv, ws.PermissionMode)
 		argv, env, hooksDone, err := m.withHooks(ws, agentName, argv, agentEnv(os.Environ(), ws))
 		if err != nil {
 			_ = transcript.Close()
@@ -368,6 +370,41 @@ func (m *Manager) Chat(id int64) *chat.Session {
 	}
 	return nil
 }
+
+// modeNames are the permission modes as the activity log shows them.
+var modeNames = map[string]string{
+	agent.Supervised: "Supervised",
+	agent.AutoEdit:   "Auto-accept edits",
+	agent.FullAccess: "Full access",
+}
+
+// SetPermissionMode stores the permission mode of workspace id. A running
+// chat agent follows it from its next permission request. A terminal
+// agent gets it as flags, so it follows it from its next start.
+func (m *Manager) SetPermissionMode(ctx context.Context, id int64, mode string) (store.Workspace, error) {
+	if !agent.ValidMode(mode) {
+		return store.Workspace{}, ErrBadMode
+	}
+	m.runMu.Lock()
+	defer m.runMu.Unlock()
+	ws, err := m.store.Workspace(ctx, id)
+	if err != nil || ws.PermissionMode == mode {
+		return ws, err
+	}
+	if err := m.store.SetWorkspaceMode(ctx, id, mode); err != nil {
+		return ws, err
+	}
+	ws.PermissionMode = mode
+	if r := m.runs[id]; r != nil && r.chat != nil {
+		r.chat.SetPermissionMode(mode)
+	}
+	m.Events.Emit(ctx, events.Event{Workspace: id, Kind: events.PermissionsChanged,
+		Summary: "Permissions set to " + modeNames[mode], Data: map[string]string{"mode": mode}})
+	return ws, nil
+}
+
+// ErrBadMode means the permission mode is not one of agent.Modes.
+var ErrBadMode = errors.New("the permission mode must be supervised, auto-edit or full")
 
 // ChatLogPath returns where the chat of workspace id is kept.
 func (m *Manager) ChatLogPath(id int64) string {

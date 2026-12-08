@@ -542,19 +542,27 @@ func (a *Auth) RequireFresh(next http.Handler) http.Handler {
 // ahead. Use it for changes that make Tessaly run something new, such as
 // adding an agent. It must sit inside Require.
 func (a *Auth) RequireFreshIfPasskeys(next http.Handler) http.Handler {
-	fresh := a.RequireFresh(next)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		has, err := a.hasPasskeys(r.Context())
-		if err != nil {
-			serverError(w, err)
-			return
+		if a.FreshIfPasskeys(w, r) {
+			next.ServeHTTP(w, r)
 		}
-		if has {
-			fresh.ServeHTTP(w, r)
-			return
-		}
-		next.ServeHTTP(w, r)
 	})
+}
+
+// FreshIfPasskeys is RequireFreshIfPasskeys for a handler that needs the
+// check only for some requests, such as turning on full access. It reports
+// whether r may go ahead, and replies with the error when it may not.
+func (a *Auth) FreshIfPasskeys(w http.ResponseWriter, r *http.Request) bool {
+	has, err := a.hasPasskeys(r.Context())
+	if err != nil {
+		serverError(w, err)
+		return false
+	}
+	if has && !a.isFresh(sessionID(r)) {
+		writeError(w, http.StatusForbidden, "confirm with one of your passkeys first")
+		return false
+	}
+	return true
 }
 
 // passkeyHost returns the passkey site r came to. Elsewhere it replies 400

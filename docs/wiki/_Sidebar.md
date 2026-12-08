@@ -6,6 +6,7 @@
 - [Workspaces](Workspaces)
 - [Scripts](Scripts)
 - [Agents](Agents)
+- [Permissions](Permissions)
 - [Pull requests](Pull-requests)
 - [Linear](Linear)
 - [Activity](Activity)
