@@ -2,7 +2,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { IssuePicker } from "./IssuePicker";
 import { issuesApi, type IssueDetail, type IssuesApi } from "./issuesApi";
-import { PullPicker } from "./PullPicker";
+import { SearchPicker } from "./SearchPicker";
 import { listBranches, listPulls, type Branches, type ListBranches, type ListPulls, type Pull, type Repo } from "./reposApi";
 import { pick, remember } from "./remember";
 import { nameFromTask, slugify, type Agent, type WorkspacesApi } from "./workspaces";
@@ -299,7 +299,18 @@ export function NewWorkspace({ repos, agents, api, onCreated, onCancel, onAddRep
                     Start from a pull request
                   </button>
                 )}
-                {pickingPull && repo && <PullPicker repoId={repo.id} list={pulls} onPick={pickPull} onClose={() => setPickingPull(false)} />}
+                {pickingPull && repo && (
+                  <SearchPicker<Pull>
+                    label="Open pull requests"
+                    what="pull requests"
+                    placeholder="Search pull requests"
+                    load={(q) => pulls(repo.id, q)}
+                    reloadKey={String(repo.id)}
+                    row={(p) => ({ key: String(p.number), label: `#${p.number}`, title: p.title })}
+                    onPick={pickPull}
+                    onClose={() => setPickingPull(false)}
+                  />
+                )}
               </>
             )}
           </details>
