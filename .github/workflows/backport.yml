@@ -3,26 +3,74 @@ name: Backport
 
 # Label a pull request on main with backport/beta or backport/stable to copy
 # its change onto that channel's release branch: beta is the newest
-# release/* branch and stable the one before it. After the pull request
-# merges, or when the label is added to a merged one, this cherry-picks the
-# merged commit onto a new branch and opens a pull request against the
-# release branch. If the pick conflicts, it comments on the original pull
-# request instead.
+# release/* branch and stable the one before it. When the pull request
+# merges, this cherry-picks the merged commit onto a new branch and opens a
+# pull request against the release branch. If the pick conflicts, it
+# comments on the original pull request instead. For a label added after
+# the merge, run this workflow by hand with the pull request's number.
 on:
-  # zizmor: ignore[dangerous-triggers] runs only for merged pull requests, and
-  # never builds or runs their code. It only cherry-picks a commit already on main.
-  pull_request_target:
-    types: [closed, labeled]
+  push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      number:
+        description: Number of the merged pull request to backport
+        required: true
+        type: string
 
 permissions: {}
 
 jobs:
+  find:
+    name: Find the pull request
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      channels: ${{ steps.pick.outputs.channels }}
+      number: ${{ steps.pick.outputs.number }}
+      title: ${{ steps.pick.outputs.title }}
+      sha: ${{ steps.pick.outputs.sha }}
+    steps:
+      - name: Pick the pull request and channels
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          INPUT: ${{ inputs.number }}
+          PUSHED: ${{ github.sha }}
+        run: |
+          if [[ "$EVENT" == workflow_dispatch ]]; then
+            [[ "$INPUT" =~ ^[0-9]+$ ]] || { echo "::error::Give a pull request number."; exit 1; }
+            pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$INPUT")
+          else
+            # The merged pull request whose merge commit is this push.
+            pr=$(gh api "repos/$GITHUB_REPOSITORY/commits/$PUSHED/pulls" |
+              jq --arg sha "$PUSHED" '[.[] | select(.merged_at != null and .merge_commit_sha == $sha)][0] // empty')
+            [[ -n "$pr" ]] || { echo "No merged pull request for $PUSHED."; exit 0; }
+          fi
+          if [[ $(jq -r '.merged_at != null and .base.ref == "main"' <<<"$pr") != true ]]; then
+            echo "::error::The pull request has not merged into main."; exit 1
+          fi
+          channels=$(jq -r '[.labels[].name | select(. == "backport/beta" or . == "backport/stable") | ltrimstr("backport/")] | join(" ")' <<<"$pr")
+          {
+            echo "channels=$channels"
+            echo "number=$(jq -r .number <<<"$pr")"
+            echo "sha=$(jq -r .merge_commit_sha <<<"$pr")"
+            # The title is free text: write it with a random delimiter.
+            delim=$(openssl rand -hex 16)
+            echo "title<<$delim"
+            jq -r .title <<<"$pr"
+            echo "$delim"
+          } >>"$GITHUB_OUTPUT"
+          [[ -n "$channels" ]] && echo "Backporting to: $channels" || echo "No backport labels."
+
   backport:
     name: Open backport pull requests
-    if: >-
-      github.event.pull_request.merged == true &&
-      (github.event.action == 'closed' || startsWith(github.event.label.name, 'backport/'))
+    needs: find
+    if: needs.find.outputs.channels != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # Holds the release bot's key. Limit it to the main branch in the repo
@@ -31,28 +79,9 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Pick the branches
-        id: pick
-        env:
-          ACTION: ${{ github.event.action }}
-          LABEL: ${{ github.event.label.name }}
-        run: |
-          if [[ "$ACTION" == labeled ]]; then
-            labels=$LABEL
-          else
-            labels=$(jq -r '.pull_request.labels[].name' "$GITHUB_EVENT_PATH")
-          fi
-          channels=""
-          for label in $labels; do
-            [[ "$label" == backport/beta || "$label" == backport/stable ]] && channels="$channels ${label#backport/}"
-          done
-          echo "channels=${channels# }" >>"$GITHUB_OUTPUT"
-          [[ -n "$channels" ]] && echo "Backporting to:$channels" || echo "No backport labels."
-
       # The bot's token, unlike GITHUB_TOKEN, starts CI on the pull requests it
       # opens and can push branches whose workflow files differ from main.
       - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        if: steps.pick.outputs.channels != ''
         id: bot
         with:
           client-id: ${{ vars.RELEASE_BOT_CLIENT_ID }}
@@ -62,23 +91,21 @@ jobs:
           permission-pull-requests: write
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: steps.pick.outputs.channels != ''
         with:
           ref: main
           fetch-depth: 0
           token: ${{ steps.bot.outputs.token }}
-          # The push below needs the bot's credentials. Nothing from the pull
-          # request runs in this job.
+          # The push below needs the bot's credentials. This job only
+          # cherry-picks a commit already on main and runs none of its code.
           persist-credentials: true
 
       - name: Cherry-pick and open pull requests
-        if: steps.pick.outputs.channels != ''
         env:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
-          CHANNELS: ${{ steps.pick.outputs.channels }}
-          NUMBER: ${{ github.event.pull_request.number }}
-          TITLE: ${{ github.event.pull_request.title }}
-          SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          CHANNELS: ${{ needs.find.outputs.channels }}
+          NUMBER: ${{ needs.find.outputs.number }}
+          TITLE: ${{ needs.find.outputs.title }}
+          SHA: ${{ needs.find.outputs.sha }}
         run: |
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::No merge commit."; exit 1; }
           git config user.name "tessaly-release[bot]"
