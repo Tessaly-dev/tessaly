@@ -52,6 +52,7 @@ Platform rules:
 | `internal/checkpoint` | Takes a checkpoint of a workspace's files when its agent goes quiet or stops, and restores one. It listens on the event bus |
 | `internal/checks` | Keeps the status of each workspace's pull request (checks, merged or closed, merge conflicts), asking less often once checks finish |
 | `internal/config` | Finds the data folder (`~/.tessaly` or `$TESSALY_HOME`) and loads `config.toml`, including agents and `public_url` |
+| `internal/envurl` | Reads a test or self-hosting URL from an environment variable (`TESSALY_UPDATE_URL`, `TESSALY_LINEAR_URL`, `TESSALY_PUSH_SERVICE`): https, or http on this machine only |
 | `internal/events` | The event bus. Features report what happens in a workspace with `Bus.Emit`; the bus removes secrets, writes the activity log and tells subscribers |
 | `internal/hooks` | Receives what agents report through their hooks (Claude Code's tool calls and turns) on `~/.tessaly/run/hooks.sock`, and emits it as activity events |
 | `internal/push` | Web Push notifications: the VAPID keys, RFC 8291 encryption and the sender that tells your browsers when a workspace needs you. It listens on the event bus |

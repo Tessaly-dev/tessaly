@@ -13,12 +13,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
-	"os"
 	"regexp"
 	"strings"
 	"time"
 
+	"github.com/tessaly-dev/tessaly/internal/envurl"
 	"github.com/tessaly-dev/tessaly/internal/forge"
 )
 
@@ -238,17 +237,9 @@ const KeyName = "linear-api-key"
 // or http on this machine, is allowed, so the key never crosses a network
 // in the clear.
 func URLFromEnv() (string, error) {
-	raw := os.Getenv(URLEnv)
-	if raw == "" {
-		return DefaultURL, nil
+	u, err := envurl.Get(URLEnv)
+	if err != nil || u == nil {
+		return DefaultURL, err
 	}
-	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" {
-		return "", fmt.Errorf("%s %q is not a URL", URLEnv, raw)
-	}
-	local := u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost"
-	if u.Scheme != "https" && (u.Scheme != "http" || !local) {
-		return "", fmt.Errorf("%s must use https, or http on 127.0.0.1", URLEnv)
-	}
-	return raw, nil
+	return u.String(), nil
 }
