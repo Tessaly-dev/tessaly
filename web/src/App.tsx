@@ -25,6 +25,7 @@ import { pricesApi, type PricesApi } from "./pricesApi";
 import { openTarget, pushApi, type PushApi } from "./pushApi";
 import { issuesApi, type IssuesApi } from "./issuesApi";
 import { CheckDot } from "./CheckDot";
+import { readDraft, withoutDraft, type Draft } from "./promptLink";
 
 type HealthState =
   | { kind: "loading" }
@@ -191,7 +192,10 @@ function SignedIn({ repos, workspaces, passkeys, updates, agents, prices, push, 
   status: string;
   onSignOut: () => void;
 }) {
-  const [page, setPage] = useState<Page>("home");
+  // A prompt link opens New workspace with its task filled in, and nothing
+  // more: you still read it and press a button.
+  const [draft, setDraft] = useState<Draft | null>(() => readDraft(window.location.search));
+  const [page, setPage] = useState<Page>(draft ? "new" : "home");
   const [mode, setMode] = useState<HomeMode>(() => (recall("view") === "board" ? "board" : "list"));
   const [selected, setSelected] = useState<number | null>(null);
   const [wsTab, setWsTab] = useState<WorkspaceTab>("agent");
@@ -258,6 +262,17 @@ function SignedIn({ repos, workspaces, passkeys, updates, agents, prices, push, 
     setWsTab(tab);
     setPage("workspace");
   };
+
+  // The address loses a prompt link's keys, so a reload does not draft the
+  // task again, and leaving New workspace drops the draft.
+  useEffect(() => {
+    const { pathname, search, hash } = window.location;
+    const clean = withoutDraft(pathname, search, hash);
+    if (clean !== pathname + search + hash) window.history.replaceState(null, "", clean);
+  }, []);
+  useEffect(() => {
+    if (page !== "new") setDraft(null);
+  }, [page]);
 
   // A click on a notification opens its workspace: through the address when
   // it opens a new window, or a message from the service worker when a
@@ -448,6 +463,7 @@ function SignedIn({ repos, workspaces, passkeys, updates, agents, prices, push, 
             onAddRepo={() => setPage("repos")}
             onSetUpAgents={() => settings("agents")}
             issues={issues}
+            draft={draft}
           />
         )}
         <div hidden={page !== "repos"}>

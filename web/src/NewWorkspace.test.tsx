@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { IssuesApi } from "./issuesApi";
 import { NewWorkspace } from "./NewWorkspace";
+import type { Draft } from "./promptLink";
 import { remember } from "./remember";
 import type { Agent, Workspace, WorkspacesApi } from "./workspaces";
 
@@ -259,5 +260,53 @@ describe("NewWorkspace Linear issues", () => {
     await waitFor(() => expect((screen.getByLabelText("What should the agent do?") as HTMLTextAreaElement).value).toBe("LINEAR PROMPT"));
     expect(asked).toEqual(["list github", "list linear", "get linear ENG-7"]);
     expect((screen.getByLabelText("Workspace name") as HTMLInputElement).value).toBe("eng-7-add-dark-mode");
+  });
+});
+
+describe("NewWorkspace from a prompt link", () => {
+  function renderDraft(api: WorkspacesApi, draft: Draft, branches?: string[]) {
+    const onCreated = vi.fn();
+    render(
+      <NewWorkspace
+        repos={repos}
+        agents={agents}
+        api={api}
+        onCreated={onCreated}
+        onCancel={vi.fn()}
+        onAddRepo={vi.fn()}
+        onSetUpAgents={vi.fn()}
+        branches={async () => ({ current: "main", branches: (branches ?? ["main"]).map((name) => ({ name, remote: false })) })}
+        pulls={async () => []}
+        issues={{ linear: async () => ({ enabled: false, hasKey: false }) } as unknown as IssuesApi}
+        draft={draft}
+      />,
+    );
+    return onCreated;
+  }
+
+  it("fills in the form and starts nothing until you press a button", async () => {
+    const { api, calls } = fakeApi();
+    const onCreated = renderDraft(api, { task: "Fix the login loop", repo: "web", agent: "codex", base: "release" }, ["main", "release"]);
+    expect(screen.getByRole("note").textContent).toContain("This task came from a link");
+    expect((screen.getByLabelText("What should the agent do?") as HTMLInputElement).value).toBe("Fix the login loop");
+    expect((screen.getByRole("combobox", { name: "Repository" }) as HTMLInputElement).value).toBe("web");
+    expect((screen.getByRole("radio", { name: "codex" }) as HTMLInputElement).checked).toBe(true);
+    await waitFor(() => expect((screen.getByLabelText("Base branch") as HTMLInputElement).value).toBe("release"));
+    expect(calls).toEqual([]);
+    expect(onCreated).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Create and start agent" }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith(9));
+    expect(calls).toEqual(['create 2 fix-the-login-loop from {"base":"release"}', "start 9 codex Fix the login loop"]);
+  });
+
+  it("names what the link asked for that you do not have, and uses your usual choice", async () => {
+    remember("repo", "app");
+    const { api } = fakeApi();
+    renderDraft(api, { task: "x", repo: "nope", agent: "ghost", base: "gone" });
+    await waitFor(() => expect(screen.getByRole("note").textContent).toContain("repository nope, agent ghost, branch gone"));
+    expect((screen.getByRole("combobox", { name: "Repository" }) as HTMLInputElement).value).toBe("app");
+    expect((screen.getByRole("radio", { name: "claude" }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText("Base branch") as HTMLInputElement).value).toBe("");
   });
 });

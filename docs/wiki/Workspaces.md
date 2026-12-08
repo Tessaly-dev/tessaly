@@ -35,6 +35,18 @@ The workspace branch `tess/<name>` starts at that commit. For a pull request fro
 
 The new workspace page can start from an issue: **Start from an issue** lists the repo's open issues, and picking one fills in the task and the name. See [Pull requests: Issues](Pull-requests#issues) for how issues are read and why their text is marked as untrusted.
 
+### Prompt links
+
+A prompt link opens the new workspace page with a drafted task, such as `/?task=Fix+the+login+loop&repo=app&agent=claude&base=main`. Only `task` or `repo` is needed. `web/src/promptLink.ts` reads the query once, when the signed-in app first loads, and `App.tsx` then drops the four keys from the address bar with `history.replaceState`. A link opened while signed out waits in the address bar until you sign in. Leaving the page drops the draft.
+
+Anyone can write a link, so the draft is untrusted:
+
+- It only fills in the form. Nothing calls the API until you press **Create without starting** or **Create and start agent**, and a note at the top says the task came from a link.
+- The task is plain text: control and text-direction characters are taken out, new lines and tabs stay, and it is cut to 8,000 characters (the daemon refuses prompts over 32 KiB anyway).
+- `repo`, `agent` and `base` must look like names (`[\w.@+/-]`, up to 200 characters). The form uses them only when they match a repository, agent or branch you already have. Otherwise it keeps your usual choice and the note names what was missing.
+
+There is no server side to prompt links: the daemon serves `/` as usual and the API sees the same requests as from a form filled in by hand.
+
 ## States
 
 | State | Meaning |
