@@ -4,13 +4,13 @@ go 1.27
 
 require (
 	github.com/BurntSushi/toml v1.6.0
-	github.com/coder/websocket v1.8.15
-	github.com/creack/pty v1.1.24
+	github.com/coder/websocket v1.8.17
+	github.com/creack/pty v1.1.25
 	github.com/go-webauthn/webauthn v0.18.2
-	github.com/zalando/go-keyring v0.2.8
-	golang.org/x/mod v0.43.0
-	golang.org/x/sys v0.50.0
-	modernc.org/sqlite v1.63.0
+	github.com/zalando/go-keyring v0.2.9
+	golang.org/x/mod v0.44.0
+	golang.org/x/sys v0.51.0
+	modernc.org/sqlite v1.64.0
 )
 
 require (
